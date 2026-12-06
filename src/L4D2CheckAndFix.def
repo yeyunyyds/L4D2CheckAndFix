@@ -1,0 +1,3 @@
+LIBRARY L4D2CheckAndFix
+EXPORTS
+    GetL4NPluginInstance
