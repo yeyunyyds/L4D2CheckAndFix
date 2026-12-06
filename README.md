@@ -1,4 +1,4 @@
-# L4D2CheckAndFix — 0.1.0-experimental
+# L4D2CheckAndFix — 0.1.1-experimental
 
 An L4N v2 x86 plugin for local offline crash diagnostics. No original game binaries are shipped or modified on disk. This branch is an experimental build, not a release.
 
@@ -13,9 +13,9 @@ Supported server.dll: x86, timestamp 0x6AFCCCA0, image size 0x982000, SHA256 6c5
 ## 安装与测试
 
 1. Obtain the x86 artifact from the branch's GitHub Actions run. Extract to the game root so the DLL is in bin/neko/plugins/.
-2. Add Steam launch option -insecure. This experimental version explicitly refuses to install without it. Only test offline/local; no claim of VAC safety.
-3. Start a fresh process with L4N, retain the same map, Tick, Skeeto and LDB configuration, without -lv. Check game-root L4D2CheckAndFix.log for the installed line.
+2. The plugin no longer checks the OS command line for -insecure. For experimental testing, use an offline/local session (L4N or Steam may supply -insecure). No claim of VAC safety.
+3. Start a fresh process with L4N, retain the same map, Tick, Skeeto and LDB configuration, without -lv. Check bin/neko/plugins/L4D2CheckAndFix.log (beside the actual plugin DLL) for the installed line.
 4. Play normally or idle; collect the log and any new crash report. Each of the first 64 guard hits records the handle, index, serial, lock count, previous/next list link and used bytes. If a new crash occurs, preserve its complete dump; this guard does not guarantee other paths are safe.
-5. Exit the game completely and remove the DLL to disable it. Remove -insecure separately if desired.
+5. Exit the game completely and remove the DLL to disable it. Any -insecure configuration is independent of this plugin.
 
 A successful compile does not establish runtime callback timing, compatibility, or efficacy. The guard only avoids the verified invalid-release path. The source-level investigation of the first invalid state remains open.

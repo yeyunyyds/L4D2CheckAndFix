@@ -1,6 +1,5 @@
 #include <windows.h>
 #include <bcrypt.h>
-#include <shellapi.h>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -23,25 +22,24 @@ void Log(const char* line) {
         WriteFile(log_file,line,static_cast<DWORD>(std::strlen(line)),&wrote,nullptr);
     }
 }
+// Address in this DLL, not the game executable; works even if renamed.
 void OpenLog() {
     if (log_file != INVALID_HANDLE_VALUE) return;
     wchar_t path[32768]{};
-    DWORD n=GetModuleFileNameW(nullptr,path,static_cast<DWORD>(std::size(path)));
+    HMODULE self=nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&OpenLog),&self)) {
+        OutputDebugStringA("[CAF] cannot resolve plugin module for log\n");
+        return;
+    }
+    DWORD n=GetModuleFileNameW(self,path,static_cast<DWORD>(std::size(path)));
     if (!n || n>=std::size(path)) return;
     auto* slash=std::wcsrchr(path,L'\\');
     if (!slash || std::size(path)-static_cast<size_t>(slash-path)<32) return;
     std::wcscpy(slash+1,L"L4D2CheckAndFix.log");
     log_file=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,
                          nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
-}
-bool OfflineOptIn() {
-    int argc=0;
-    auto** argv=CommandLineToArgvW(GetCommandLineW(),&argc);
-    if (!argv) return false;
-    bool ok=false;
-    for (int i=1;i<argc;++i) if (_wcsicmp(argv[i],L"-insecure")==0) ok=true;
-    LocalFree(argv);
-    return ok;
 }
 struct File {
     HANDLE h=INVALID_HANDLE_VALUE;
@@ -121,7 +119,6 @@ void Install(HMODULE mod) {
     if(attempted) return;
     attempted=true;
     OpenLog();
-    if(!OfflineOptIn()) {Log("[CAF] inactive: experimental build requires -insecure\n");return;}
     if(!mod || mod!=GetModuleHandleW(L"server.dll")) {Log("[CAF] unexpected server module\n");return;}
     if(!VerifyDisk(mod) || !VerifyImage(mod)) {Log("[CAF] rejected: disk/image identity or original code mismatch\n");return;}
     auto* base=reinterpret_cast<std::uint8_t*>(mod);
@@ -164,14 +161,14 @@ void Install(HMODULE mod) {
         Log("[CAF] rejected: concurrent site change\n");
     } else {
         installed=true;
-        Log("[CAF] installed bone-cache guard v0.1.0-experimental at RVA 0x504E32\n");
+        Log("[CAF] installed bone-cache guard v0.1.1-experimental at RVA 0x504E32\n");
     }
     if(!flushed || !restored) Log("[CAF] WARNING: instruction cache/protection operation failed; restart\n");
 }
 class Plugin final : public IL4NPlugin {
 public:
     const char* GetName() override {return "L4D2CheckAndFix";}
-    const char* GetVersion() override {return "0.1.0-experimental";}
+    const char* GetVersion() override {return "0.1.1-experimental";}
     void OnModuleLoaded(const char* name,std::uintptr_t handle) override {
         if(!name || (_stricmp(name,"server") && _stricmp(name,"server.dll"))) return;
         try {Install(reinterpret_cast<HMODULE>(handle));}
