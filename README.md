@@ -1,4 +1,4 @@
-# L4D2CheckAndFix — 0.1.1-experimental
+# L4D2CheckAndFix — 0.2.0-experimental
 
 An L4N v2 x86 plugin for local offline crash diagnostics. No original game binaries are shipped or modified on disk. This branch is an experimental build, not a release.
 
@@ -19,3 +19,18 @@ Supported server.dll: x86, timestamp 0x6AFCCCA0, image size 0x982000, SHA256 6c5
 5. Exit the game completely and remove the DLL to disable it. Any -insecure configuration is independent of this plugin.
 
 A successful compile does not establish runtime callback timing, compatibility, or efficacy. The guard only avoids the verified invalid-release path. The source-level investigation of the first invalid state remains open.
+
+## StudioRender 模型诊断迁移
+
+Source: [LDB research archive](https://github.com/yeyunyyds/L4D2_Dxvk_32to64_Bridge/blob/codex/ldb-v1.4.0-core-optimization/docs/STUDIO-MODEL-DIAGNOSTICS.md) and the four complete studio_model source files in its l4d2-bridge.patch, commit 3cfa267f50f457e3889c41ea3792ef5c274750fb. Preserves the existing exact SHA256 identities (ThinFlex, old Valve, Valve-new), full relocated live .text comparison, PE validation, vtable slot 0x7f064 and LoadModel entry 0x69cd0, x86 thiscall ABI, TLS snapshot/name copying, nested/thread semantics and SEH cleanup. No model data modifications, performance tuning, tangent fault workaround, or new renderer entry hooks.
+
+The plugin uses the L4N studiorender module-loaded callback and one OnGameLaunch check, never loads the game module itself, never polls or touches per-frame rendering. Installation is optional and disabled by default. The original module reference and plugin remain resident until process exit as in LDB. No runtime unload/reload. Existing LDB diagnostics must be disabled before enabling CAF: set client.studioModelDiagnostics = False in bridge.conf; competing vtable ownership is rejected rather than chained. LDB sources remain unchanged during migration validation.
+
+In bin/neko/plugins/L4D2CheckAndFix.ini set:
+```ini
+[StudioModel]
+Enabled=1
+```
+Restart the game. Logs in the same directory: studio_model config=enabled, status=installed (variant), event=begin/end with per-thread sequence and bounded model name, and event=first_chance_av if an access violation occurs during LoadModel. The first-chance observer only records the current thread's copied context, always returns EXCEPTION_CONTINUE_SEARCH and does not replace LDB's unhandled exception filter. An AV can be handled by the game, so it does not itself prove a crash; correlate the same PID/TID/time with LDB crash report. No LDB dependency; without LDB the CAF log still records model activity. If the optional observer cannot install, begin/end logs still work. LOD is unknown. Default disabled means no hook, observer, or periodic sampling for this module.
+
+CI runs the existing CAF guard encoding tests and ported synthetic x86 StudioRender ABI/TLS/SEH tests, including controlled first-chance AV propagation. Actual StudioRender DLL samples are not distributed; the test executable supports optional "image <path>" verification on a separately supplied exact sample. Real current-version image verification, game integration, performance and efficacy are not established by synthetic CI.

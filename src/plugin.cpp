@@ -8,6 +8,8 @@
 #include <vector>
 #include "l4n/l4n_plugin.h"
 #include "guard.hpp"
+#include "studio_model_diagnostics.h"
+#include "studio_log.hpp"
 
 static_assert(sizeof(void*) == 4, "L4D2 requires x86");
 namespace {
@@ -22,24 +24,39 @@ void Log(const char* line) {
         WriteFile(log_file,line,static_cast<DWORD>(std::strlen(line)),&wrote,nullptr);
     }
 }
-// Address in this DLL, not the game executable; works even if renamed.
-void OpenLog() {
-    if (log_file != INVALID_HANDLE_VALUE) return;
-    wchar_t path[32768]{};
+// Resolve actual plugin directory (not the executable or current directory).
+bool PluginPath(wchar_t* path,DWORD capacity,const wchar_t* name) noexcept {
     HMODULE self=nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCWSTR>(&OpenLog),&self)) {
-        OutputDebugStringA("[CAF] cannot resolve plugin module for log\n");
-        return;
-    }
-    DWORD n=GetModuleFileNameW(self,path,static_cast<DWORD>(std::size(path)));
-    if (!n || n>=std::size(path)) return;
+                           reinterpret_cast<LPCWSTR>(&PluginPath),&self)) return false;
+    DWORD n=GetModuleFileNameW(self,path,capacity);
+    if(!n || n>=capacity) return false;
     auto* slash=std::wcsrchr(path,L'\\');
-    if (!slash || std::size(path)-static_cast<size_t>(slash-path)<32) return;
-    std::wcscpy(slash+1,L"L4D2CheckAndFix.log");
+    if(!slash || capacity-static_cast<size_t>(slash+1-path)<=std::wcslen(name)) return false;
+    std::wcscpy(slash+1,name);
+    return true;
+}
+void OpenLog() {
+    if(log_file!=INVALID_HANDLE_VALUE) return;
+    wchar_t path[32768]{};
+    if(!PluginPath(path,static_cast<DWORD>(std::size(path)),L"L4D2CheckAndFix.log")) return;
     log_file=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,
                          nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+    caf_studio::setLogFile(log_file);
+}
+INIT_ONCE config_once=INIT_ONCE_STATIC_INIT;
+BOOL CALLBACK ReadSettings(PINIT_ONCE,PVOID,PVOID*) {
+    OpenLog();
+    wchar_t path[32768]{};
+    const bool enabled=PluginPath(path,static_cast<DWORD>(std::size(path)),L"L4D2CheckAndFix.ini") &&
+        GetPrivateProfileIntW(L"StudioModel",L"Enabled",0,path)==1;
+    studio_model::configure(enabled);
+    caf_studio::logDiagnostic(enabled?"studio_model config=enabled":"studio_model config=disabled");
+    return TRUE;
+}
+void ConfigureOnce() {
+    InitOnceExecuteOnce(&config_once,ReadSettings,nullptr,nullptr);
 }
 struct File {
     HANDLE h=INVALID_HANDLE_VALUE;
@@ -161,20 +178,31 @@ void Install(HMODULE mod) {
         Log("[CAF] rejected: concurrent site change\n");
     } else {
         installed=true;
-        Log("[CAF] installed bone-cache guard v0.1.1-experimental at RVA 0x504E32\n");
+        Log("[CAF] installed bone-cache guard v0.2.0-experimental at RVA 0x504E32\n");
     }
     if(!flushed || !restored) Log("[CAF] WARNING: instruction cache/protection operation failed; restart\n");
 }
 class Plugin final : public IL4NPlugin {
 public:
     const char* GetName() override {return "L4D2CheckAndFix";}
-    const char* GetVersion() override {return "0.1.1-experimental";}
+    const char* GetVersion() override {return "0.2.0-experimental";}
     void OnModuleLoaded(const char* name,std::uintptr_t handle) override {
-        if(!name || (_stricmp(name,"server") && _stricmp(name,"server.dll"))) return;
+        if(!name) return;
+        const bool server=!_stricmp(name,"server") || !_stricmp(name,"server.dll");
+        const bool studio=!_stricmp(name,"studiorender") || !_stricmp(name,"studiorender.dll");
+        if(!server && !studio) return;
+        ConfigureOnce();
+        if(studio) {
+            if(reinterpret_cast<HMODULE>(handle)==GetModuleHandleW(L"studiorender.dll"))
+                studio_model::tryInstall();
+            return;
+        }
         try {Install(reinterpret_cast<HMODULE>(handle));}
         catch(...) {Log("[CAF] installation exception; no late retry\n");}
     }
     void OnGameLaunch() override {
+        ConfigureOnce();
+        studio_model::tryInstall();
         if(!installed) {
             OpenLog();
             Log("[CAF] not installed at OnGameLaunch (server may load later); no hot fallback\n");
