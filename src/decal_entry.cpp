@@ -6,7 +6,7 @@
 namespace caf_decal {
 namespace {
 PVOID volatile target=nullptr;
-volatile LONG route_hits[3]{};
+volatile LONG route_hits[3]{}, large_hits=0;
 constexpr unsigned max_threads=256;
 struct Thread {DWORD id;HANDLE h;bool paused;};
 struct Threads {
@@ -89,11 +89,14 @@ void __fastcall wrapped(void* self,void*,std::uint32_t a,std::uint32_t b,
     if(!scratch.used) return;
     const unsigned route=static_cast<unsigned>(scratch.route);
     const LONG hit=InterlockedIncrement(&route_hits[route]);
-    if(hit<=16 || !scratch.cleanup_ok){
+    // Large allocations have an independent quota; ordinary heap allocations
+    // cannot consume the diagnostic budget for EKU-class models.
+    const LONG large_hit=scratch.bytes>small_bytes?InterlockedIncrement(&large_hits):0;
+    if(hit<=16 || (large_hit>0 && large_hit<=32) || !scratch.cleanup_ok){
         char line[256]{};
-        sprintf_s(line,"decal_fix event=allocation route=%s vertices=%ld bytes=%lu hit=%ld cleanup=%s",
+        sprintf_s(line,"decal_fix event=allocation route=%s vertices=%ld bytes=%lu hit=%ld large_hit=%ld cleanup=%s",
             scratch.route==Route::heap?"heap":scratch.route==Route::native?"native":"skip",
-            static_cast<long>(scratch.count),static_cast<unsigned long>(scratch.bytes),hit,
+            static_cast<long>(scratch.count),static_cast<unsigned long>(scratch.bytes),hit,large_hit,
             scratch.cleanup_ok?"ok":"failed");
         caf_studio::logDiagnostic(line);
     }
