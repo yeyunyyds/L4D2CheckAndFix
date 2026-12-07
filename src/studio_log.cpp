@@ -1,11 +1,11 @@
 #include "studio_log.hpp"
+#include "core/runtime.hpp"
 #include "studio_model_context.h"
 #include <cstdio>
 #include <cstring>
 
 namespace caf_studio {
 namespace {
-HANDLE s_file = INVALID_HANDLE_VALUE;
 PVOID s_observer = nullptr;
 thread_local bool s_reporting = false;
 void writeLine(const char* message) noexcept {
@@ -16,10 +16,7 @@ void writeLine(const char* message) noexcept {
         "[CAF] utc=%04u-%02u-%02uT%02u:%02u:%02u.%03uZ pid=%lu tid=%lu %s\n",
         now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
         now.wSecond, now.wMilliseconds, GetCurrentProcessId(), GetCurrentThreadId(), message);
-    if (s_file != INVALID_HANDLE_VALUE) {
-        DWORD written=0;
-        WriteFile(s_file,line,n>0?static_cast<DWORD>(n):static_cast<DWORD>(strlen(line)),&written,nullptr);
-    }
+    if(n>0)caf_core::log(line);
 }
 // No exception recovery, stack walk, memory reads from game objects, or flush here.
 // TLS was copied before the original LoadModel call. First-chance AVs can be handled.
@@ -47,11 +44,11 @@ LONG CALLBACK observe(EXCEPTION_POINTERS* p) noexcept {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 }
-void setLogFile(HANDLE file) noexcept {s_file=file;}
+void setLogFile(HANDLE) noexcept { /* legacy API: shared core logger owns the file */ }
 void logDiagnostic(const char* message,bool flush) noexcept {
     const DWORD error=GetLastError();
     writeLine(message);
-    if(flush && s_file!=INVALID_HANDLE_VALUE) FlushFileBuffers(s_file);
+    if(flush)caf_core::flush();
     SetLastError(error);
 }
 bool installFaultObserver() noexcept {
