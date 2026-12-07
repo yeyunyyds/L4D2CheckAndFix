@@ -135,8 +135,8 @@ bool sameText(HMODULE module, const unsigned char* file, const Profile& profile)
 }
 const Profile* verifyImage(HMODULE module) noexcept {
   wchar_t path[4096] {};
-  const DWORD length = GetModuleFileNameW(module, path, _countof(path));
-  if (!length || length >= _countof(path)) { return nullptr; }
+  const DWORD length = GetModuleFileNameW(module, path, (sizeof(path)/sizeof((path)[0])));
+  if (!length || length >= (sizeof(path)/sizeof((path)[0]))) { return nullptr; }
   File file(path);
   if (file.handle == INVALID_HANDLE_VALUE) { return nullptr; }
   LARGE_INTEGER size {};
