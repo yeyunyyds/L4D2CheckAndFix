@@ -1,5 +1,6 @@
 #include "registry.hpp"
 #include "bone_cache_guard.hpp"
+#include "decal/decal_preflight.hpp"
 #include "../core/runtime.hpp"
 #include "../weapon_hull_guard.hpp"
 #include "../studio_model_diagnostics.h"
@@ -12,6 +13,7 @@ Module bone{"BoneCacheGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module weapon{"WeaponTeleport",static_cast<LONG>(caf_core::State::waiting)};
 Module hull{"IVPHullGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module studio{"StudioModel",static_cast<LONG>(caf_core::State::waiting)};
+Module decal{"Decal",static_cast<LONG>(caf_core::State::waiting)};
 INIT_ONCE once=INIT_ONCE_STATIC_INIT;
 BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     caf_core::initialize();
@@ -19,10 +21,13 @@ BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     const bool a=caf_core::setting(L"WeaponHull",L"TransformGuard",false);
     const bool h=caf_core::setting(L"WeaponHull",L"HullGuard",false);
     const bool s=caf_core::setting(L"StudioModel",L"Enabled",false);
+    const bool d=caf_core::setting(L"Decal",L"Enabled",false);
     if(!b)caf_core::disable(bone);
     if(!a)caf_core::disable(weapon);
     if(!h)caf_core::disable(hull);
     if(!s)caf_core::disable(studio);
+    if(!d)caf_core::disable(decal);
+    if(d)caf_decal::configure(&decal);
     weapon_hull::configure(a,h,caf_core::log);
     studio_model::configure(s);
     caf_studio::logDiagnostic(s?"studio_model config=enabled":"studio_model config=disabled");
@@ -67,6 +72,7 @@ void onModuleLoaded(const char* name,HMODULE handle) noexcept {
             return weapon_hull::active(false);
         });
     } else if(handle==GetModuleHandleW(L"studiorender.dll")) {
+        caf_decal::observe_module(handle);
         execute(studio,[&](){
             studio_model::tryInstall();
             return studio_model::installed();
@@ -79,10 +85,12 @@ void onGameLaunch() noexcept {
     // Do not install server or vphysics inline patches from here.
     if(GetModuleHandleW(L"studiorender.dll"))
         execute(studio,[](){studio_model::tryInstall();return studio_model::installed();});
+    caf_decal::preflight();
     weapon_hull::reportLaunch();
     caf_core::report(bone);
     caf_core::report(weapon);
     caf_core::report(hull);
     caf_core::report(studio);
+    caf_core::report(decal);
 }
 }
