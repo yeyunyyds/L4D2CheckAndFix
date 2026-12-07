@@ -1,0 +1,7 @@
+# Decal runtime preflight (not an active fix)
+
+This standalone L4N v2 research plugin is shipped as L4D2DecalResearch.dll to avoid replacing the existing CheckAndFix DLL or installing its unrelated bone-cache hook. Default disabled. In a fresh offline process set [DecalResearch] Enabled=1, start to menu, exit and collect bin/neko/plugins/L4D2DecalResearch.log. No gameplay required. Remove research DLL after testing.
+
+At OnModuleLoaded, log callback ordering. At OnGameLaunch, hash left4neko.dll and the exact supported StudioRender sample, validate PE, compare complete relocated live .text, recheck AddDecal, build the private clone and test RW->RX protection, then free the clone. Never writes a game module, never invokes original game code or publishes a hook. A ready result does not prove safe installation timing: the L4N ABI lacks a pre-first-use or thread quiescence contract. A changed live .text is a deliberate refusal; report actual first different RVA and byte count. Unknown hashes are not supported. If StudioRender is not present at launch no late retry.
+
+Windows CI executes the generated allocation stub on a synthetic x86 fixture with a fake small-stack probe, not the original game function. This complements the earlier encoding and ownership tests. Need exact L4N DLL and StudioRender DLL for independent reverse engineering; hash and lifecycle logs alone cannot prove absence of executing threads. No live fix or VAC guarantee.
