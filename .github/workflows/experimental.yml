@@ -1,7 +1,7 @@
 name: Experimental x86 build
 on:
   push:
-    branches: ['experimental/weapon-hull-guard']
+    branches: ['experimental/framework-v2']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,11 +24,11 @@ jobs:
           if errorlevel 1 exit /b 1
           build\weapon_hull_policy_test.exe
           if errorlevel 1 exit /b 1
-          cl /nologo /std:c++17 /EHsc /MT /DL4D2_STUDIO_TEST /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\studio_model_native.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp /Fe:build\studio_model_native.exe /link bcrypt.lib
+          cl /nologo /std:c++17 /EHsc /MT /DL4D2_STUDIO_TEST /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\studio_model_native.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp src\core\runtime.cpp /Fe:build\studio_model_native.exe /link bcrypt.lib
           if errorlevel 1 exit /b 1
           build\studio_model_native.exe
           if errorlevel 1 exit /b 1
-          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /LD /I vendor /I src src\plugin.cpp src\weapon_hull_guard.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp /link /OUT:build\L4D2CheckAndFix.dll /DEF:src\L4D2CheckAndFix.def bcrypt.lib
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /LD /I vendor /I src src\plugin.cpp src\core\runtime.cpp src\modules\registry.cpp src\modules\bone_cache_guard.cpp src\weapon_hull_guard.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp /link /OUT:build\L4D2CheckAndFix.dll /DEF:src\L4D2CheckAndFix.def bcrypt.lib
           if errorlevel 1 exit /b 1
           dumpbin /exports build\L4D2CheckAndFix.dll
       - name: Stage installer
@@ -40,6 +40,6 @@ jobs:
           Copy-Item README.md build/package/
       - uses: actions/upload-artifact@v4
         with:
-          name: L4D2CheckAndFix-v0.3.0-weapon-hull-experimental-x86
+          name: L4D2CheckAndFix-v0.4.0-framework-v2-experimental-x86
           path: build/package/
           if-no-files-found: error
