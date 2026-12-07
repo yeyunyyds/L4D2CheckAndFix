@@ -5,7 +5,7 @@
 using namespace caf_decal;
 namespace caf_studio { void logDiagnostic(const char*,bool) noexcept {} }
 namespace {
-LONG calls=0;
+LONG wrapper_calls=0;
 volatile LONG spinning=0, stop_spin=0;
 void __fastcall fake_clone(void* self,void*,std::uint32_t a,std::uint32_t b,
     std::uint32_t c,std::uint32_t d,std::uint32_t e,std::uint32_t f,std::uint32_t g,
@@ -16,7 +16,7 @@ void __fastcall fake_clone(void* self,void*,std::uint32_t a,std::uint32_t b,
     const auto p=prepare(*scratch,174593,0,false);
     assert(p>1 && !(p&15));
     memset(reinterpret_cast<void*>(p),0xa5,scratch->bytes);
-    InterlockedIncrement(&calls);
+    InterlockedIncrement(&wrapper_calls);
 }
 using Entry=void(__thiscall*)(void*,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned);
 DWORD WINAPI idle(void* event){WaitForSingleObject(event,INFINITE);return 0;}
@@ -61,7 +61,7 @@ int main(){
         reinterpret_cast<uintptr_t>(test_wrapper()));
     auto f=reinterpret_cast<Entry>(mem);
     for(unsigned i=0;i<8;++i) f(reinterpret_cast<void*>(0x1234),1,2,3,4,5,6,7,8,9,10,11);
-    assert(calls==8);
+    assert(wrapper_calls==8);
     MEMORY_BASIC_INFORMATION mbi{};assert(VirtualQuery(mem,&mbi,sizeof(mbi)));
     assert(mbi.Protect==PAGE_EXECUTE_READ);
     SetEvent(event);assert(WaitForSingleObject(thread,5000)==WAIT_OBJECT_0);
