@@ -7,7 +7,6 @@
 #include "l4n/l4n_plugin.h"
 #include "decal_preflight.hpp"
 #include "studio_log.hpp"
-#include <cstdlib>
 namespace {
 INIT_ONCE once=INIT_ONCE_STATIC_INIT;
 bool enabled=false;
@@ -32,7 +31,7 @@ void init(){InitOnceExecuteOnce(&once,configure,nullptr,nullptr);}
 class Plugin final:public IL4NPlugin {
 public:
     const char* GetName() override {return "L4D2DecalResearch";}
-    const char* GetVersion() override {return "0.3.0-preflight";}
+    const char* GetVersion() override {return "0.3.1-preflight";}
     void OnModuleLoaded(const char* name,std::uintptr_t h) override {
         if(!name || (_stricmp(name,"studiorender") && _stricmp(name,"studiorender.dll"))) return;
         init(); if(enabled) caf_decal::observe_module(reinterpret_cast<HMODULE>(h));

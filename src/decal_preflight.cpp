@@ -151,22 +151,13 @@ bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noe
     return true;
 }
 }
-void observe_module(HMODULE module) noexcept {
-    if(!module || InterlockedExchange(&observed,1)) return;
-    char line[180]{};
-    sprintf_s(line,"decal_preflight event=studio_module_loaded after_launch=%ld module=%p tick=%llu",
-        InterlockedCompareExchange(&launched,0,0),module,static_cast<unsigned long long>(GetTickCount64()));
-    caf_studio::logDiagnostic(line);
-}
-void preflight() noexcept {
-    if(InterlockedExchange(&launched,1)) return;
+namespace {
+volatile LONG queued=0;
+void run_checks() noexcept {
     char line[250]{};
-    sprintf_s(line,"decal_preflight event=game_launch module_callback_seen=%ld tick=%llu",
-        InterlockedCompareExchange(&observed,0,0),static_cast<unsigned long long>(GetTickCount64()));
-    log(line);
     log_l4n();
     Module module(L"studiorender.dll");
-    if(!module.h){log("decal_preflight status=missing_module no_late_retry=1");return;}
+    if(!module.h){log("decal_preflight status=module_disappeared no_retry=1");return;}
     Buffer raw(file_size); char hash[65]{};
     if(!load_file(module.h,raw,file_size) || !digest(raw.p,file_size,hash)){
         log("decal_preflight status=disk_read_or_size_rejected");return;
@@ -189,5 +180,50 @@ void preflight() noexcept {
     }
     log("decal_preflight status=ready clone_bytes=1411 mode=read_only_no_entry_patch no_clone_execution=1");
     // Free candidate at scope exit. No hook, published pointer or call into the game.
+}
+DWORD WINAPI worker(void*) noexcept {
+    log("decal_preflight event=worker_begin version=0.3.1");
+    run_checks();
+    return 0;
+}
+void schedule_if_ready() noexcept {
+    if(!InterlockedCompareExchange(&launched,0,0) ||
+        !GetModuleHandleW(L"studiorender.dll")) return;
+    if(InterlockedCompareExchange(&queued,1,0)!=0) return;
+    // The loader callback need not be outside loader lock. Do not perform
+    // hashing, file I/O or RX allocation synchronously on that callback.
+    // Pin our own module for the single queued work item's lifetime.
+    HMODULE self=nullptr;
+    if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
+        reinterpret_cast<LPCWSTR>(&worker),&self)){
+        log("decal_preflight status=worker_pin_failed");return;
+    }
+    if(!QueueUserWorkItem(&worker,nullptr,WT_EXECUTEDEFAULT)){
+        log("decal_preflight status=worker_queue_failed");return;
+    }
+    caf_studio::logDiagnostic("decal_preflight event=worker_queued mode=read_only");
+}
+}
+void observe_module(HMODULE module) noexcept {
+    if(!module || module!=GetModuleHandleW(L"studiorender.dll")) return;
+    if(!InterlockedExchange(&observed,1)){
+        char line[180]{};
+        sprintf_s(line,"decal_preflight event=studio_module_loaded after_launch=%ld module=%p tick=%llu",
+            InterlockedCompareExchange(&launched,0,0),module,static_cast<unsigned long long>(GetTickCount64()));
+        caf_studio::logDiagnostic(line);
+    }
+    schedule_if_ready();
+}
+void preflight() noexcept {
+    if(InterlockedExchange(&launched,1)) return;
+    char line[250]{};
+    sprintf_s(line,"decal_preflight event=game_launch version=0.3.1 module_callback_seen=%ld tick=%llu",
+        InterlockedCompareExchange(&observed,0,0),static_cast<unsigned long long>(GetTickCount64()));
+    log(line);
+    if(!GetModuleHandleW(L"studiorender.dll")){
+        log("decal_preflight status=waiting_for_module");
+        // Check again in case the callback arrived between the first check and logging.
+    }
+    schedule_if_ready();
 }
 }

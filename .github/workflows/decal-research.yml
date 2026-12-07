@@ -39,6 +39,6 @@ jobs:
           Copy-Item docs/DECAL-PREFLIGHT.md build/package/
       - uses: actions/upload-artifact@v4
         with:
-          name: L4D2DecalResearch-v0.3.0-preflight-x86
+          name: L4D2DecalResearch-v0.3.1-preflight-x86
           path: build/package/
           if-no-files-found: error
