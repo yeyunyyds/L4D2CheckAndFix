@@ -12,7 +12,7 @@ void writeLine(const char* message) noexcept {
     SYSTEMTIME now{};
     GetSystemTime(&now);
     char line[1600]{};
-    int n = _snprintf_s(line, _countof(line), _TRUNCATE,
+    int n = _snprintf_s(line, (sizeof(line)/sizeof((line)[0])), _TRUNCATE,
         "[CAF] utc=%04u-%02u-%02uT%02u:%02u:%02u.%03uZ pid=%lu tid=%lu %s\n",
         now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
         now.wSecond, now.wMilliseconds, GetCurrentProcessId(), GetCurrentThreadId(), message);
@@ -34,7 +34,7 @@ LONG CALLBACK observe(EXCEPTION_POINTERS* p) noexcept {
     const auto addr = rec->NumberParameters>=2?rec->ExceptionInformation[1]:0;
     const auto access = rec->NumberParameters>=2?rec->ExceptionInformation[0]:~ULONG_PTR(0);
     char msg[1100]{};
-    _snprintf_s(msg,_countof(msg),_TRUNCATE,
+    _snprintf_s(msg,(sizeof(msg)/sizeof((msg)[0])),_TRUNCATE,
        "studio_model event=first_chance_av scope=faulting_thread code=0x%08lx ip=0x%llx access=%llu address=0x%llx sequence=%llu depth=%u model=\"%.256s\" name_status=%s lod=unknown context=0x%llx studiohdr=0x%llx vtx=0x%llx hardware=0x%llx",
        rec->ExceptionCode,static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(rec->ExceptionAddress)),
        static_cast<unsigned long long>(access),static_cast<unsigned long long>(addr),
