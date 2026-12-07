@@ -1,6 +1,6 @@
 # L4D2CheckAndFix 框架 v2 — 设计定案
 
-状态：框架规范已确认。代码迁移在独立实验分支进行；main 不合并未经实机验证的 Hook。
+状态：框架规范已确认；现有 BoneCacheGuard、StudioModel、WeaponTeleport A、IVPHullGuard B+C 已在 `experimental/framework-v2` 迁移并通过 Windows x86 CI（2026-12-07）。尚未完成游戏内回归测试；main 不合并未经实机验证的 Hook。
 
 ## 目标与边界
 
