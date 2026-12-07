@@ -130,27 +130,62 @@ __declspec(naked) void A3() {
         jmp dword ptr [a_fallback]
     }
 }
-void snapshot(const char* kind,const unsigned char* hull,std::uintptr_t listener,volatile LONG* hits) noexcept {
+// Read-only rare-path evidence. A readable slot is not proof of listener lifetime.
+// Never dereference the candidate listener or modify the native event list.
+void snapshot(const char* kind,const unsigned char* hull,std::uintptr_t fault_ip,
+              std::uintptr_t fault_addr,std::uintptr_t fault_ecx,
+              volatile LONG* hits) noexcept {
     auto hit=InterlockedIncrement(hits);
     if(hit>64) return;
     unsigned char copy[0x38]{};
     SIZE_T read=0;
-    char s[400]{};
+    char s[768]{};
     if(ReadProcessMemory(GetCurrentProcess(),hull,copy,sizeof(copy),&read)&&read==sizeof(copy)) {
         unsigned short cap=0,free_idx=0;
         std::memcpy(&cap,copy+0x20,2);std::memcpy(&free_idx,copy+0x22,2);
-        std::snprintf(s,sizeof(s),"[CAF weapon_hull] %s hit=%ld tid=%lu hull=%p count=%u capacity=%u free=%u first=%08X first_long=%08X table=%08X min_bits=%08X hull_bits=%08X listener=%08X\n",
-            kind,hit,GetCurrentThreadId(),static_cast<const void*>(hull),bits(copy+0x34),
-            static_cast<unsigned>(cap),static_cast<unsigned>(free_idx),bits(copy+0x30),bits(copy+0x2c),
-            bits(copy+0x24),bits(copy+0x28),bits(copy+0x18),static_cast<unsigned>(listener));
-    } else std::snprintf(s,sizeof(s),"[CAF weapon_hull] %s hit=%ld hull snapshot unreadable\n",kind,hit);
+        const auto count=bits(copy+0x34),first=bits(copy+0x30);
+        const auto first_long=bits(copy+0x2c),table=bits(copy+0x24);
+        const auto state=list(count,first,first_long,cap,table!=0);
+        const char* state_name=state==ListState::empty?"canonical_empty":
+            state==ListState::inconsistent?"inconsistent":"index_in_range";
+        const char* slot_status="not_applicable";
+        std::uint32_t slot_listener=0;
+        std::uintptr_t slot_address=0;
+        if(state==ListState::normal) {
+            const auto offset=static_cast<std::uintptr_t>(first)*16u+12u;
+            const auto max_addr=~static_cast<std::uintptr_t>(0);
+            if(static_cast<std::uintptr_t>(table)>max_addr-offset-3u) {
+                slot_status="address_overflow";
+            } else {
+                slot_address=static_cast<std::uintptr_t>(table)+offset;
+                SIZE_T slot_read=0;
+                if(ReadProcessMemory(GetCurrentProcess(),reinterpret_cast<const void*>(slot_address),
+                    &slot_listener,sizeof(slot_listener),&slot_read)&&slot_read==sizeof(slot_listener)) {
+                    slot_status=slot_listener?"readable_nonnull":"readable_null";
+                } else {
+                    slot_listener=0;
+                    slot_status="unreadable";
+                }
+            }
+        }
+        std::snprintf(s,sizeof(s),"[CAF weapon_hull] %s hit=%ld tid=%lu hull=%p state=%s count=%u capacity=%u free=%u first=%08X first_long=%08X table=%08X min_bits=%08X hull_bits=%08X slot=%s slot_addr=%08X slot_listener=%08X fault_rva=%08X fault_addr=%08X fault_ecx=%08X\\n",
+            kind,hit,GetCurrentThreadId(),static_cast<const void*>(hull),state_name,count,
+            static_cast<unsigned>(cap),static_cast<unsigned>(free_idx),first,first_long,
+            table,bits(copy+0x28),bits(copy+0x18),slot_status,
+            static_cast<unsigned>(slot_address),slot_listener,
+            static_cast<unsigned>(fault_ip?fault_ip-physics_base:0),
+            static_cast<unsigned>(fault_addr),static_cast<unsigned>(fault_ecx));
+    } else std::snprintf(s,sizeof(s),"[CAF weapon_hull] %s hit=%ld tid=%lu hull=%p snapshot=unreadable fault_rva=%08X fault_addr=%08X fault_ecx=%08X\\n",
+        kind,hit,GetCurrentThreadId(),static_cast<const void*>(hull),
+        static_cast<unsigned>(fault_ip?fault_ip-physics_base:0),
+        static_cast<unsigned>(fault_addr),static_cast<unsigned>(fault_ecx));
     log(s);
 }
 int __cdecl rareHull(const unsigned char* hull) noexcept {
     unsigned short cap=0;std::memcpy(&cap,hull+0x20,2);
     auto state=list(bits(hull+0x34),bits(hull+0x30),bits(hull+0x2c),cap,bits(hull+0x24)!=0);
     const bool empty=state==ListState::empty;
-    snapshot(empty?"empty_list_guard":"inconsistent_list_native_path",hull,0,&b_hits);
+    snapshot(empty?"empty_list_guard":"inconsistent_list_native_path",hull,0,0,0,&b_hits);
     return empty?1:0;
 }
 // Check at EACH iteration, before the original fld; the x87 stack is never
@@ -207,7 +242,11 @@ LONG CALLBACK observe(EXCEPTION_POINTERS* ep) noexcept {
         if(ip==physics_base+0x10eedfu || ip==physics_base+0x10eee1u ||
            ip==physics_base+0x10eedbu) {
             auto c=ep->ContextRecord;
-            snapshot("first_chance_av",reinterpret_cast<const unsigned char*>(c->Esi),c->Ecx,&veh_hits);
+            const char* stage=ip==physics_base+0x10eedbu?"first_chance_av_slot_read":
+                ip==physics_base+0x10eedfu?"first_chance_av_listener_vtable":"first_chance_av_vtable_method";
+            const auto fault_addr=ep->ExceptionRecord->NumberParameters>=2?
+                ep->ExceptionRecord->ExceptionInformation[1]:0;
+            snapshot(stage,reinterpret_cast<const unsigned char*>(c->Esi),ip,fault_addr,c->Ecx,&veh_hits);
         }
     }
     return EXCEPTION_CONTINUE_SEARCH;
