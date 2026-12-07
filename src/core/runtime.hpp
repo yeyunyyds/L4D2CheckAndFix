@@ -15,6 +15,7 @@ void cancel(const char* owner,const void* address) noexcept;
 bool begin(Module& module) noexcept;
 void finish(Module& module,bool installed,const char* reason) noexcept;
 void disable(Module& module) noexcept;
+void fail(Module& module,const char* reason) noexcept;
 State state(const Module& module) noexcept;
 void report(const Module& module) noexcept;
 }
