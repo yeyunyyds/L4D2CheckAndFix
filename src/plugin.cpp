@@ -10,6 +10,7 @@
 #include "guard.hpp"
 #include "studio_model_diagnostics.h"
 #include "studio_log.hpp"
+#include "weapon_hull_guard.hpp"
 
 static_assert(sizeof(void*) == 4, "L4D2 requires x86");
 namespace {
@@ -52,6 +53,9 @@ BOOL CALLBACK ReadSettings(PINIT_ONCE,PVOID,PVOID*) {
     const bool enabled=PluginPath(path,static_cast<DWORD>(std::size(path)),L"L4D2CheckAndFix.ini") &&
         GetPrivateProfileIntW(L"StudioModel",L"Enabled",0,path)==1;
     studio_model::configure(enabled);
+    const bool haveIni=PluginPath(path,static_cast<DWORD>(std::size(path)),L"L4D2CheckAndFix.ini");
+    weapon_hull::configure(haveIni && GetPrivateProfileIntW(L"WeaponHull",L"TransformGuard",0,path)==1,
+        haveIni && GetPrivateProfileIntW(L"WeaponHull",L"HullGuard",0,path)==1,Log);
     caf_studio::logDiagnostic(enabled?"studio_model config=enabled":"studio_model config=disabled");
     return TRUE;
 }
@@ -68,7 +72,7 @@ struct Hash {
     std::vector<UCHAR> object;
     ~Hash(){if(hash) BCryptDestroyHash(hash); if(alg) BCryptCloseAlgorithmProvider(alg,0);}
 };
-bool VerifyDisk(HMODULE mod) {
+bool VerifyDisk(HMODULE mod,const char* expected) {
     wchar_t path[32768]{};
     DWORD n=GetModuleFileNameW(mod,path,static_cast<DWORD>(std::size(path)));
     if (!n || n>=std::size(path)) return false;
@@ -95,7 +99,7 @@ bool VerifyDisk(HMODULE mod) {
     char hex[65]{};
     constexpr char digits[]="0123456789abcdef";
     for(size_t i=0;i<digest.size();++i) {hex[i*2]=digits[digest[i]>>4];hex[i*2+1]=digits[digest[i]&15];}
-    if(std::strcmp(hex,caf::sha256)!=0) {Log("[CAF] unsupported server.dll SHA256\n");return false;}
+    if(std::strcmp(hex,expected)!=0) {Log("[CAF] unsupported module SHA256\n");return false;}
     return true;
 }
 bool VerifyImage(HMODULE mod) {
@@ -137,7 +141,7 @@ void Install(HMODULE mod) {
     attempted=true;
     OpenLog();
     if(!mod || mod!=GetModuleHandleW(L"server.dll")) {Log("[CAF] unexpected server module\n");return;}
-    if(!VerifyDisk(mod) || !VerifyImage(mod)) {Log("[CAF] rejected: disk/image identity or original code mismatch\n");return;}
+    if(!VerifyDisk(mod,caf::sha256) || !VerifyImage(mod)) {Log("[CAF] rejected: disk/image identity or original code mismatch\n");return;}
     auto* base=reinterpret_cast<std::uint8_t*>(mod);
     auto* mem=static_cast<std::uint8_t*>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     if(!mem){Log("[CAF] allocation failed\n");return;}
@@ -185,13 +189,19 @@ void Install(HMODULE mod) {
 class Plugin final : public IL4NPlugin {
 public:
     const char* GetName() override {return "L4D2CheckAndFix";}
-    const char* GetVersion() override {return "0.2.0-experimental";}
+    const char* GetVersion() override {return "0.3.0-weapon-hull-experimental";}
     void OnModuleLoaded(const char* name,std::uintptr_t handle) override {
         if(!name) return;
         const bool server=!_stricmp(name,"server") || !_stricmp(name,"server.dll");
         const bool studio=!_stricmp(name,"studiorender") || !_stricmp(name,"studiorender.dll");
-        if(!server && !studio) return;
+        const bool physics=!_stricmp(name,"vphysics") || !_stricmp(name,"vphysics.dll");
+        if(!server && !studio && !physics) return;
         ConfigureOnce();
+        if(server || physics) {
+            try {weapon_hull::install(reinterpret_cast<HMODULE>(handle),server,VerifyDisk);}
+            catch(...) {Log("[CAF weapon_hull] installation exception; no late retry\n");}
+            if(physics) return;
+        }
         if(studio) {
             if(reinterpret_cast<HMODULE>(handle)==GetModuleHandleW(L"studiorender.dll"))
                 studio_model::tryInstall();
@@ -203,6 +213,7 @@ public:
     void OnGameLaunch() override {
         ConfigureOnce();
         studio_model::tryInstall();
+        weapon_hull::reportLaunch();
         if(!installed) {
             OpenLog();
             Log("[CAF] not installed at OnGameLaunch (server may load later); no hot fallback\n");
