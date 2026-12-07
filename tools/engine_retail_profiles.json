@@ -171,5 +171,91 @@
     "image_size": 9842688,
     "size": 8305664,
     "sites": []
+  },
+  "material": {
+    "sha256": "09fd324cd977d5d4e2a216ee831c07ff8b882efd024137c27de4155fbdfcf0ba",
+    "timestamp": 1782844863,
+    "image_size": 1298432,
+    "size": 1105200,
+    "sites": [
+      [
+        "queued_get_flex_mesh",
+        152048,
+        "566a006a006a006a006a008bf18b8e200200006a006a00e844fcffff8b86200200005ec3"
+      ],
+      [
+        "queued_mesh_reset",
+        151120,
+        "558bec81ecb8000000a130a80f1033c58945fc8b45148b55185333db568bf133c966894e388a4d10578b7d1c895e34895e2c895e30895e20895e24895e28885e3e66895e3b894644895648884e3a385e"
+      ],
+      [
+        "immediate_get_flex_mesh",
+        190240,
+        "8b0d941011108b018b90b8020000ffe2"
+      ],
+      [
+        "queue_hardware_mesh_select",
+        144928,
+        "807f3d008b4e2c898d10ffffff8b4f1c898514ffffff75288b068b11508b46188b9278020000508b4614508a461024010fb6c0508b460c508b460850ffd2eb0a8b018b9000020000ffd2"
+      ],
+      [
+        "queue_lock_and_offset",
+        145030,
+        "8b108b52488d8d18ffffff51ffb510ffffff8b8d14ffffff518bc8ffd28b8560ffffff8b55b48bc80fafca83bd14ffffff00894f080f846701"
+      ],
+      [
+        "queue_copy_vertices",
+        145431,
+        "8b4e1c575150e82efdffff8b55b483c40c"
+      ],
+      [
+        "queue_unlock",
+        145666,
+        "8b8d10ffffff8b168b52548d8518ffffff508b8514ffffff51508bceffd28bc6"
+      ]
+    ]
+  },
+  "engine": {
+    "sha256": "d451800729322f25bfc65d58a408edb4f4243a8ea8c26fabccbba4bc7ecc1db3",
+    "timestamp": 1794946460,
+    "image_size": 7598080,
+    "size": 4818224,
+    "sites": [
+      [
+        "vprof_on_registration",
+        3431280,
+        "6a006a0068b8ad3910684098201068acad3910b908ca6b10"
+      ],
+      [
+        "vprof_off_registration",
+        3431376,
+        "6a006a00680cae391068d09320106800ae3910b90cc86b10"
+      ],
+      [
+        "vprof_reset_registration",
+        3431424,
+        "6a006a006830ae391068309420106824ae3910b910c76b10"
+      ],
+      [
+        "vprof_hierarchy_registration",
+        3431664,
+        "6a006a006884af391068109620106848af3910b9e8c76b10"
+      ],
+      [
+        "vprof_deferred_dispatch",
+        2135568,
+        "558bec568b7508833e01c70598c36b10708e2010"
+      ],
+      [
+        "vprof_log_path",
+        2132272,
+        "a020e94f10578bf9880784c075548b0df04e69108b118b42486a006834a83910ffd056a1b0c46b1040506820a83910a3b0c46b10e84708f5ff8b0df04e69108b510483c40883c1048bf08b42286a0056ffd084c075cd56b998e94f10e8efaa07005e8b"
+      ],
+      [
+        "vprof_report_impl",
+        2133616,
+        "558bec518b0d10e53410ff1584e534108d4dffe8a8faffff8b0d10e534106aff6a006a04ff1588e53410"
+      ]
+    ]
   }
 }

@@ -44,7 +44,7 @@ def inspect(path, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in PROFILES:
-        parser.add_argument("--"+name,type=Path,required=name!="client")
+        parser.add_argument("--"+name,type=Path,required=name in ("shader", "studio"))
     args = parser.parse_args()
     print(json.dumps({"mode":"offline_exact_sample_only","modules":[inspect(getattr(args,n),n) for n in PROFILES if getattr(args,n)]},indent=2))
 
