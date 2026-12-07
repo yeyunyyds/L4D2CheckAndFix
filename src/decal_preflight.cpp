@@ -139,16 +139,16 @@ bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noe
     // Full relocated text snapshot, but authorize only known-safe exact scope:
     // our whole function and 32 bytes at each direct-call entry remain exact.
     // Outside that scope only validated five-byte function-entry detours count.
-    Buffer live(text->SizeOfRawData);
-    if(!live.p) return false;
+    Buffer liveText(text->SizeOfRawData);
+    if(!liveText.p) return false;
     DiffReport report;
     for(DWORD pos=0;pos<text->SizeOfRawData;){
         const DWORD n=(text->SizeOfRawData-pos<4096)?text->SizeOfRawData-pos:4096;
-        if(!read(base+text->VirtualAddress+pos,live.p+pos,n)) return false;
-        report.feed(text->VirtualAddress+pos,expected.p+pos,live.p+pos,n);
+        if(!read(base+text->VirtualAddress+pos,liveText.p+pos,n)) return false;
+        report.feed(text->VirtualAddress+pos,expected.p+pos,liveText.p+pos,n);
         pos+=n;
     }
-    const auto scope=audit_scope(expected.p,live.p,text->VirtualAddress,text->SizeOfRawData,
+    const auto scope=audit_scope(expected.p,liveText.p,text->VirtualAddress,text->SizeOfRawData,
         static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(mod)),&executable_address);
     {
         char line[256]{};
