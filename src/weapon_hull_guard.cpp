@@ -38,9 +38,16 @@ bool image(HMODULE module,bool server) noexcept {
 void __cdecl reportA(unsigned stage,const unsigned char* frame) noexcept {
     auto hit=InterlockedIncrement(&a_hits);
     if(hit>64) return;
-    char s[256]{};
-    std::snprintf(s,sizeof(s),"[CAF weapon_hull] transform rejected stage=%u hit=%ld tid=%lu playerBone=%08X weaponBone=%08X; keep current placement\n",
-        stage,hit,GetCurrentThreadId(),bits(frame-0x118),bits(frame-0x11c));
+    char s[420]{};
+    // Stage-specific frame locals were already populated or poisoned by A1.
+    // Record raw float bits rather than converting a potentially invalid float.
+    const auto* m=stage==1?frame-0xc0:frame-0x34;
+    const auto* n=stage==1?frame-0x110:frame-0x1a0;
+    std::snprintf(s,sizeof(s),"[CAF weapon_hull] transform rejected stage=%u hit=%ld tid=%lu playerBone=%08X weaponBone=%08X matrix_ok=%u second_ok=%u matrix_pos_bits=%08X/%08X/%08X second_bits=%08X/%08X/%08X; keep current placement\n",
+        stage,hit,GetCurrentThreadId(),bits(frame-0x118),bits(frame-0x11c),
+        matrix(m)?1u:0u,(stage==1?matrix(n):angles(n))?1u:0u,
+        bits(m+12),bits(m+28),bits(m+44),
+        bits(n+(stage==1?12:0)),bits(n+(stage==1?28:4)),bits(n+(stage==1?44:8)));
     log(s);
 }
 int __cdecl validateA(const unsigned char* frame,unsigned stage) noexcept {
@@ -168,14 +175,14 @@ void snapshot(const char* kind,const unsigned char* hull,std::uintptr_t fault_ip
                 }
             }
         }
-        std::snprintf(s,sizeof(s),"[CAF weapon_hull] %s hit=%ld tid=%lu hull=%p state=%s count=%u capacity=%u free=%u first=%08X first_long=%08X table=%08X min_bits=%08X hull_bits=%08X slot=%s slot_addr=%08X slot_listener=%08X fault_rva=%08X fault_addr=%08X fault_ecx=%08X\\n",
+        std::snprintf(s,sizeof(s),"[CAF weapon_hull] %s hit=%ld tid=%lu hull=%p state=%s count=%u capacity=%u free=%u first=%08X first_long=%08X table=%08X min_bits=%08X hull_bits=%08X slot=%s slot_addr=%08X slot_listener=%08X fault_rva=%08X fault_addr=%08X fault_ecx=%08X\n",
             kind,hit,GetCurrentThreadId(),static_cast<const void*>(hull),state_name,count,
             static_cast<unsigned>(cap),static_cast<unsigned>(free_idx),first,first_long,
             table,bits(copy+0x28),bits(copy+0x18),slot_status,
             static_cast<unsigned>(slot_address),slot_listener,
             static_cast<unsigned>(fault_ip?fault_ip-physics_base:0),
             static_cast<unsigned>(fault_addr),static_cast<unsigned>(fault_ecx));
-    } else std::snprintf(s,sizeof(s),"[CAF weapon_hull] %s hit=%ld tid=%lu hull=%p snapshot=unreadable fault_rva=%08X fault_addr=%08X fault_ecx=%08X\\n",
+    } else std::snprintf(s,sizeof(s),"[CAF weapon_hull] %s hit=%ld tid=%lu hull=%p snapshot=unreadable fault_rva=%08X fault_addr=%08X fault_ecx=%08X\n",
         kind,hit,GetCurrentThreadId(),static_cast<const void*>(hull),
         static_cast<unsigned>(fault_ip?fault_ip-physics_base:0),
         static_cast<unsigned>(fault_addr),static_cast<unsigned>(fault_ecx));
