@@ -1,3 +1,37 @@
+# L4D2CheckAndFix — v0.4.0 framework-v2 experimental
+
+Single L4N x86 DLL with independent stability guards, intended for **local/offline tests only**. The architecture specification is in [docs/architecture.md](docs/architecture.md).
+
+This branch migrates the previously tested code paths **without changing original game RVA, byte signatures, or native guard behavior**:
+- BoneCacheGuard: server bone-cache null-store guard, enabled by default
+- WeaponTeleport: A, invalid transform fallback before weapon Teleport
+- IVPHullGuard: B empty-list guard plus C read-only diagnostics
+- StudioModel: optional StudioRender LoadModel fault diagnostics, off by default
+
+The Decal stack/heap prototype is not included. A single module can be rejected without disabling the others. Hook ownership only detects overlapping CheckAndFix reservations: it does **not** detect arbitrary third-party hooks. Exact disk SHA256 and live-code checks remain mandatory. StudioRender retains its full relocated .text verification.
+
+The plugin now uses a static module registry, once-only install states, shared SHA256 cache for server/vphysics, a byte-range ownership register, and one log writer. Existing StudioModel TLS/SEH, IVP exception observation and verified machine code are retained. This is a framework migration, **not** proof of a native crash fix.
+
+## Install and tests
+
+Use the GitHub Actions artifact for this branch and unpack into the L4D2 root so `L4D2CheckAndFix.dll` and `L4D2CheckAndFix.ini` are adjacent in `bin/neko/plugins/`. Start a fresh game process. Check `L4D2CheckAndFix.log` for distinct `module=... status=active` results and for actual `hit` records. A module may be waiting for its target DLL load event; server/vphysics guard installation never falls back to late patching. Normal play, BOT weapon switches, dropped weapons, altered models, and reload stability still require live verification.
+
+Example experimental config:
+
+```ini
+[BoneCacheGuard]
+Enabled=1
+[StudioModel]
+Enabled=0
+[WeaponHull]
+TransformGuard=1
+HullGuard=1
+```
+
+StudioModel diagnostics still log model load begin/end synchronously when enabled; leave off unless investigating the renderer. LDB `client.studioModelDiagnostics` must be disabled before using the CAF StudioModel module. Avoid hot-reloading the plugin. The CLI or VAC configuration is outside this plugin; **no VAC safety guarantee** is made.
+
+## Legacy v0.3.x research / baseline
+
 # L4D2CheckAndFix — 0.2.0-experimental
 
 An L4N v2 x86 plugin for local offline crash diagnostics. No original game binaries are shipped or modified on disk. This branch is an experimental build, not a release.
