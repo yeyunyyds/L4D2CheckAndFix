@@ -47,6 +47,7 @@ struct DiffReport {
     std::uint32_t stored_ranges=0;
     std::uint32_t clone_bytes=0,entry_bytes=0,allocation_bytes=0,callsite_bytes=0,near_target_bytes=0;
     bool open=false;
+    std::uint32_t last_changed_rva=0;
     bool truncated() const noexcept {return stored_ranges<total_ranges;}
     void feed(std::uint32_t base,const std::uint8_t* expected,const std::uint8_t* actual,
               std::size_t size) noexcept {
@@ -61,7 +62,7 @@ struct DiffReport {
             if(kind&in_allocation_window) ++allocation_bytes;
             if(kind&in_rel32_call_site) ++callsite_bytes;
             if(kind&near_direct_call_target) ++near_target_bytes;
-            if(!open){
+            if(!open || rva!=last_changed_rva+1u){
                 ++total_ranges;
                 open=true;
                 if(stored_ranges<max_diff_ranges){
@@ -70,6 +71,7 @@ struct DiffReport {
                     ++stored_ranges;
                 }
             }
+            last_changed_rva=rva;
             // A previous run may have been truncated; keep summary counters.
             if(total_ranges<=max_diff_ranges){
                 auto& range=ranges[total_ranges-1];

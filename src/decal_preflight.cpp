@@ -213,10 +213,13 @@ void run_checks() noexcept {
        !FlushInstructionCache(GetCurrentProcess(),candidate.p,code.size())){
         log("decal_preflight status=rx_rejected");return;
     }
-    if(!InterlockedCompareExchange(&active_mode,0,0)){
-        log("decal_preflight status=ready clone_bytes=1411 mode=read_only_no_entry_patch no_clone_execution=1");
-        return;
-    }
+    // v0.4.3 is exclusively a read-only attribution probe even when a
+    // legacy ActiveFix=1 configuration is still present. The full patch
+    // transaction remains in source for subsequent independently gated work.
+    log("decal_preflight status=ready clone_bytes=1411 mode=diff_attribution_read_only no_entry_patch=1");
+    return;
+#if defined(CAF_DECAL_ENABLE_LIVE_INSTALL) && CAF_DECAL_ENABLE_LIVE_INSTALL
+
     // Pin the verified engine module before publishing any executable pointer.
     HMODULE pinned=nullptr;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -231,6 +234,7 @@ void run_checks() noexcept {
         result.result==InstallResult::installed_warning?"installed_warning":"rejected",
         result.reason,result.threads);
     log(line);
+#endif
 }
 DWORD WINAPI worker(void*) noexcept {
     log("decal_preflight event=worker_begin version=0.4.3");

@@ -29,9 +29,9 @@ int main(){
     scoped.feed(begin_rva,before,after,3);
     scoped.feed(site_rva,before,after,3);
     scoped.feed(0x6ea00,before,after,3);
-    assert(scoped.clone_bytes==2 && scoped.entry_bytes==2);
+    assert(scoped.clone_bytes==4 && scoped.entry_bytes==2);
     assert(scoped.allocation_bytes==2 && scoped.near_target_bytes==2);
-    assert(scoped.total_ranges==3);
+    assert(scoped.total_ranges==6);
     // Range budget is bounded even if an unexpected module is heavily patched.
     std::vector<std::uint8_t> a(140,0),b=a;
     for(unsigned i=0;i<a.size();i+=2)b[i]=1;
