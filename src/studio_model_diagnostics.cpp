@@ -10,6 +10,7 @@
 #include "studio_log.hpp"
 #include "studio_model_context.h"
 #include "studio_model_diagnostics.h"
+#include "core/runtime.hpp"
 
 #pragma comment(lib, "bcrypt")
 
@@ -171,19 +172,27 @@ bool __fastcall hookedLoadModel(void* context, void*, void* header, void* vtx, v
 }
 bool replaceSlot(void** slot, ModelFunction original) noexcept {
   if ((reinterpret_cast<uintptr_t>(slot) & (sizeof(void*) - 1)) != 0) { return false; }
+  if (!caf_core::reserve("StudioModel",slot,sizeof(*slot)))return false;
   DWORD oldProtection = 0;
-  if (!VirtualProtect(slot, sizeof(*slot), PAGE_READWRITE, &oldProtection)) { return false; }
+  if (!VirtualProtect(slot, sizeof(*slot), PAGE_READWRITE, &oldProtection)) {
+    caf_core::cancel("StudioModel",slot);
+    return false;
+  }
   s_original.store(reinterpret_cast<void*>(original), std::memory_order_release);
   const auto previous = InterlockedCompareExchangePointer(slot, reinterpret_cast<void*>(&hookedLoadModel),
                                                          reinterpret_cast<void*>(original));
   DWORD ignored = 0;
   const bool restored = VirtualProtect(slot, sizeof(*slot), oldProtection, &ignored) != FALSE;
   if (!restored) { caf_studio::logDiagnostic("studio_model status=protection_restore_failed"); }
-  return previous == reinterpret_cast<void*>(original);
+  const bool applied=previous==reinterpret_cast<void*>(original);
+  if(applied)caf_core::commit("StudioModel",slot);
+  else caf_core::cancel("StudioModel",slot);
+  return applied;
 }
 }
 void configure(bool enable) noexcept { s_enabled = enable; }
 bool enabled() noexcept { return s_enabled; }
+bool installed() noexcept {return InterlockedCompareExchange(&s_state,0,0)==2;}
 void tryInstall() noexcept {
   if (!s_enabled) { return; }
   const DWORD error = GetLastError();
