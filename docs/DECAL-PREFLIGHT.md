@@ -1,4 +1,4 @@
-# Decal research v0.4.1 — offline experimental repair
+# Decal research v0.4.2 — offline experimental repair
 
 This independent L4N v2 x86 DLL does not replace CheckAndFix or LDB. Both switches default to 0. Enabled=1 / ActiveFix=0 retains read-only preflight. Enabled=1 / ActiveFix=1 explicitly requests one startup attempt at the AddDecal entry. Test only in a fresh offline/local -insecure session. There is no runtime unload, disable, or retry; exit the game completely to change settings.
 
@@ -13,3 +13,7 @@ Install artifact in game root, enable both switches explicitly for active test. 
 ## Field result and diagnostic follow-up
 
 2026-12-06 local, PID 9068: v0.4.0 matched exact StudioRender disk and live .text, nine fixups, then rejected startup installation with threads_not_quiescent (16 enumerated threads). No allocation fix executed. The old generic message cannot distinguish failed thread access, suspend/context failure, an in-function IP, or a changing thread snapshot. v0.4.1 records the specific rejection phase, Win32 error where meaningful, thread ID, IP and snapshot counts after resuming threads. No retry, no weaker safety policy or new hook. Separate CAF v0.1.1 log shows ten null bone-store guard hits on thread 8504, with no evidence these are ten separate avoided crashes. That guard is independent of decal research.
+
+## v0.4.2 bounded observation gate
+
+Field v0.4.1 (PID 22908) matched StudioRender hash and live text, then rejected with thread_count_changed: paused=16, before=16, after=17. No target code was modified. v0.4.2 adds an active-mode-only read-only thread set observation before disk and live-code verification: sample at approximately 100 ms intervals, require at least five identical full ID sets across at least 400 ms, abandon by the 1.5-second observation deadline (OS scheduling may delay return). Snapshot failure is rejection; no indefinite polling and no install retry. A changed ID at equal count resets the stable window. No L4N version-specific offsets or changes to the original installation transaction. The observer is a heuristic, not a thread-creation barrier or guarantee of pre-first-use timing; delay can also move the attempt later in startup. Existing quiescence checks remain mandatory. Log startup_thread_stability with result, samples, changes, threads and elapsed_ms, then the usual final status. The read-only mode remains unchanged. Corrected stale startup version label (formerly 0.3.1). CI tests the sampling policy independently; timing and repair efficacy in the actual game remain unverified. Offline -insecure only.

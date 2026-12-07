@@ -159,6 +159,19 @@ void run_checks() noexcept {
     log_l4n();
     Module module(L"studiorender.dll");
     if(!module.h){log("decal_preflight status=module_disappeared no_retry=1");return;}
+    // Only active experiments need a bounded stabilization window. No polling
+    // after this worker completes; final identity checks follow this observation.
+    if(InterlockedCompareExchange(&active_mode,0,0)){
+        const auto stability=observe_startup_threads();
+        sprintf_s(line,"decal_fix event=startup_thread_stability result=%s samples=%u changes=%u threads=%u elapsed_ms=%llu",
+            stability.reason,stability.samples,stability.changes,stability.threads,
+            static_cast<unsigned long long>(stability.elapsed_ms));
+        log(line);
+        if(!stability.stable){
+            log("decal_fix status=rejected reason=startup_threads_unstable no_retry=1");
+            return;
+        }
+    }
     Buffer raw(file_size); char hash[65]{};
     if(!load_file(module.h,raw,file_size) || !digest(raw.p,file_size,hash)){
         log("decal_preflight status=disk_read_or_size_rejected");return;
@@ -199,7 +212,7 @@ void run_checks() noexcept {
     log(line);
 }
 DWORD WINAPI worker(void*) noexcept {
-    log("decal_preflight event=worker_begin version=0.4.1");
+    log("decal_preflight event=worker_begin version=0.4.2");
     run_checks();
     return 0;
 }
@@ -235,7 +248,7 @@ void observe_module(HMODULE module) noexcept {
 void preflight() noexcept {
     if(InterlockedExchange(&launched,1)) return;
     char line[250]{};
-    sprintf_s(line,"decal_preflight event=game_launch version=0.3.1 module_callback_seen=%ld tick=%llu",
+    sprintf_s(line,"decal_preflight event=game_launch version=0.4.2 module_callback_seen=%ld tick=%llu",
         InterlockedCompareExchange(&observed,0,0),static_cast<unsigned long long>(GetTickCount64()));
     log(line);
     if(!GetModuleHandleW(L"studiorender.dll")){

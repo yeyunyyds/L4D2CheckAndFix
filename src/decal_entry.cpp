@@ -1,4 +1,5 @@
 #include "decal_entry.hpp"
+#include "decal_thread_stability.hpp"
 #include "studio_log.hpp"
 #include <tlhelp32.h>
 #include <cstdio>
@@ -108,6 +109,26 @@ void __fastcall wrapped(void* self,void*,std::uint32_t a,std::uint32_t b,
         caf_studio::logDiagnostic(line);
     }
 }
+}
+StabilityReport observe_startup_threads() noexcept {
+    static_assert(max_threads==stability_capacity);
+    StabilityTracker tracker;
+    const auto start=GetTickCount64();
+    for(;;){
+        DWORD ids[max_threads]{};unsigned n=0;
+        if(!collect(ids,n)){
+            return {false,"snapshot_failed",tracker.samples,tracker.changes,n,GetTickCount64()-start};
+        }
+        std::uint32_t sampled[max_threads]{};
+        for(unsigned i=0;i<n;++i) sampled[i]=ids[i];
+        const auto now=GetTickCount64(), elapsed=now-start;
+        if(elapsed>=stability_budget_ms)
+            return {false,"timeout",tracker.samples,tracker.changes,n,elapsed};
+        if(tracker.observe(sampled,n,now))
+            return {true,"stable",tracker.samples,tracker.changes,n,elapsed};
+        const auto remaining=stability_budget_ms-elapsed;
+        Sleep(static_cast<DWORD>(remaining<stability_interval_ms?remaining:stability_interval_ms));
+    }
 }
 InstallReport install_entry(unsigned char* entry,const Original& expected,Clone clone) noexcept {
     const auto address=reinterpret_cast<uintptr_t>(entry);

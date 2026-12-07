@@ -7,6 +7,14 @@ namespace caf_decal {
 // retain module references and prepare the executable private clone.
 enum class InstallResult { rejected, installed, installed_warning };
 struct InstallReport { InstallResult result; const char* reason; unsigned threads; };
+struct StabilityReport {
+    bool stable;
+    const char* reason;
+    unsigned samples, changes, threads;
+    ULONGLONG elapsed_ms;
+};
+// Read-only finite startup sampling; no thread suspension or writes.
+StabilityReport observe_startup_threads() noexcept;
 InstallReport install_entry(unsigned char* entry,const Original& expected,Clone clone) noexcept;
 #ifdef CAF_DECAL_ENTRY_TEST
 void* test_wrapper() noexcept;

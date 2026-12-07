@@ -16,6 +16,10 @@ jobs:
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64
           if errorlevel 1 exit /b 1
           mkdir build
+          cl /nologo /std:c++17 /EHsc /W4 /O2 /MT /I src tests\decal_thread_stability_test.cpp /Fe:build\decal_thread_stability_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_thread_stability_test.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /std:c++17 /EHsc /W4 /O2 /MT /I src tests\decal_clone_test.cpp /Fe:build\decal_clone_test.exe
           if errorlevel 1 exit /b 1
           build\decal_clone_test.exe
@@ -43,6 +47,6 @@ jobs:
           Copy-Item docs/DECAL-PREFLIGHT.md build/package/
       - uses: actions/upload-artifact@v4
         with:
-          name: L4D2DecalResearch-v0.4.1-experimental-x86
+          name: L4D2DecalResearch-v0.4.2-experimental-x86
           path: build/package/
           if-no-files-found: error
