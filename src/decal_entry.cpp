@@ -44,35 +44,42 @@ bool collect(DWORD (&ids)[max_threads],unsigned& count) noexcept {
     }
     CloseHandle(snap);return ok;
 }
+struct PauseReport {
+    const char* reason="ok";
+    DWORD error=0, tid=0, ip=0;
+    unsigned paused=0, after_count=0;
+};
 bool pause(Threads& group,DWORD (&ids)[max_threads],unsigned count,
-           uintptr_t start,uintptr_t end) noexcept {
+           uintptr_t start,uintptr_t end,PauseReport& result) noexcept {
     // Acquire all handles before suspending any thread. Do not log or allocate
     // application heap memory while other threads are suspended.
     for(unsigned i=0;i<count;++i){
         HANDLE h=OpenThread(THREAD_SUSPEND_RESUME|THREAD_GET_CONTEXT|THREAD_QUERY_INFORMATION,
             FALSE,ids[i]);
-        if(!h) return false;
+        if(!h){result.reason="thread_open_failed";result.error=GetLastError();result.tid=ids[i];return false;}
         auto& x=group.t[group.count++];x.id=ids[i];x.h=h;
-        if(GetProcessIdOfThread(h)!=GetCurrentProcessId()) return false;
+        if(GetProcessIdOfThread(h)!=GetCurrentProcessId()){result.reason="thread_owner_changed";result.tid=x.id;return false;}
     }
     for(unsigned i=0;i<group.count;++i){
         auto& x=group.t[i];
-        if(SuspendThread(x.h)==DWORD(-1)) return false;
-        x.paused=true;
+        if(SuspendThread(x.h)==DWORD(-1)){result.reason="thread_suspend_failed";result.error=GetLastError();result.tid=x.id;return false;}
+        x.paused=true;++result.paused;
         CONTEXT ctx{};ctx.ContextFlags=CONTEXT_CONTROL;
-        if(!GetThreadContext(x.h,&ctx)) return false;
+        if(!GetThreadContext(x.h,&ctx)){result.reason="thread_context_failed";result.error=GetLastError();result.tid=x.id;return false;}
         // Reject any currently executing instruction in the audited function.
-        if(ctx.Eip>=start && ctx.Eip<end) return false;
+        if(ctx.Eip>=start && ctx.Eip<end){result.reason="thread_inside_adddecal";result.tid=x.id;result.ip=ctx.Eip;return false;}
     }
     // Catch observed thread creation/exit during suspension. This is a
     // best-effort experimental startup transaction, not a guarantee against
     // external thread creation after this snapshot.
     DWORD after[max_threads]{};unsigned n=0;
-    if(!collect(after,n) || n!=count) return false;
+    if(!collect(after,n)){result.reason="thread_resnapshot_failed";result.after_count=n;return false;}
+    result.after_count=n;
+    if(n!=count){result.reason="thread_count_changed";return false;}
     for(unsigned i=0;i<n;++i){
         bool present=false;
         for(unsigned j=0;j<count;++j) if(after[i]==ids[j]){present=true;break;}
-        if(!present) return false;
+        if(!present){result.reason="thread_set_changed";result.tid=after[i];return false;}
     }
     return true;
 }
@@ -128,7 +135,8 @@ InstallReport install_entry(unsigned char* entry,const Original& expected,Clone 
     Threads threads;
     bool applied=false,warning=false;
     const char* reason="threads_not_quiescent";
-    if(pause(threads,ids,n,address,address+expected.size())){
+    PauseReport report;
+    if(pause(threads,ids,n,address,address+expected.size(),report)){
         if(memcmp(entry,expected.data(),expected.size())!=0) reason="entry_body_changed";
         else {
             const auto found=InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(entry),
@@ -147,12 +155,19 @@ InstallReport install_entry(unsigned char* entry,const Original& expected,Clone 
                 }
             }
         }
-    }
+    } else {reason=report.reason;}
     DWORD ignored=0;
     if(!VirtualProtect(entry,8,old_prot,&ignored)){
         warning=true;reason="protection_restore_failed";
     }
     if(!threads.resume()){warning=true;reason="thread_resume_failed";}
+    // No formatting, logging or application-heap work inside the suspension window.
+    if(strcmp(report.reason,"ok")!=0){
+        char line[256]{};
+        sprintf_s(line,"decal_fix event=quiescence_rejected phase=%s win32=%lu tid=%lu ip=0x%lx paused=%u before=%u after=%u",
+            report.reason,report.error,report.tid,report.ip,report.paused,n,report.after_count);
+        caf_studio::logDiagnostic(line,true);
+    }
     if(!applied) {
         if(warning) {
             // Even when the entry was not changed, don't silently label

@@ -47,7 +47,7 @@ int main(){
     while(!InterlockedCompareExchange(&spinning,0,0) && GetTickCount64()<deadline) Sleep(1);
     assert(spinning==1);
     auto busy=install_entry(mem,expected,fake);
-    assert(busy.result==InstallResult::rejected && memcmp(mem,expected.data(),expected.size())==0);
+    assert(busy.result==InstallResult::rejected && strcmp(busy.reason,"thread_inside_adddecal")==0 && memcmp(mem,expected.data(),expected.size())==0);
     InterlockedExchange(&stop_spin,1);
     assert(WaitForSingleObject(spin,5000)==WAIT_OBJECT_0);
     CloseHandle(spin);

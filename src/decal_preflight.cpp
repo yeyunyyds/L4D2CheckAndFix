@@ -199,7 +199,7 @@ void run_checks() noexcept {
     log(line);
 }
 DWORD WINAPI worker(void*) noexcept {
-    log("decal_preflight event=worker_begin version=0.4.0");
+    log("decal_preflight event=worker_begin version=0.4.1");
     run_checks();
     return 0;
 }

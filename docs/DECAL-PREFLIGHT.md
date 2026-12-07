@@ -1,4 +1,4 @@
-# Decal research v0.4.0 — offline experimental repair
+# Decal research v0.4.1 — offline experimental repair
 
 This independent L4N v2 x86 DLL does not replace CheckAndFix or LDB. Both switches default to 0. Enabled=1 / ActiveFix=0 retains read-only preflight. Enabled=1 / ActiveFix=1 explicitly requests one startup attempt at the AddDecal entry. Test only in a fresh offline/local -insecure session. There is no runtime unload, disable, or retry; exit the game completely to change settings.
 
@@ -9,3 +9,7 @@ One startup worker builds private clone RW then RX, pins module and plugin, enum
 At actual allocation, choose original stack if small and known headroom adequate, heap otherwise, skip via native cleanup if invalid/OOM. Per-invocation ownership, SEH finally, bounded first 16 completed allocations per route plus independent first 32 large requests. Logs include actual vertex count, aligned size and cleanup status. No normal per-frame polling. Thread stack headroom is deliberately conservative and small models may use heap. The 128 KiB thresholds and 32 MiB cap are provisional. No claim of VAC safety.
 
 Install artifact in game root, enable both switches explicitly for active test. Verify decal_fix status=installed, then test blood decals on ordinary models and EKU locally, collect L4D2DecalResearch.log and any crash dumps. If rejected, do not force patch. If installed_warning or thread/protection errors, exit the process. Remove research DLL after experiments. No release or main change.
+
+## Field result and diagnostic follow-up
+
+2026-12-06 local, PID 9068: v0.4.0 matched exact StudioRender disk and live .text, nine fixups, then rejected startup installation with threads_not_quiescent (16 enumerated threads). No allocation fix executed. The old generic message cannot distinguish failed thread access, suspend/context failure, an in-function IP, or a changing thread snapshot. v0.4.1 records the specific rejection phase, Win32 error where meaningful, thread ID, IP and snapshot counts after resuming threads. No retry, no weaker safety policy or new hook. Separate CAF v0.1.1 log shows ten null bone-store guard hits on thread 8504, with no evidence these are ten separate avoided crashes. That guard is independent of decal research.
