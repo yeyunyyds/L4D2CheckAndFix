@@ -3,7 +3,7 @@
 #include "decal_clone.hpp"
 #include "decal_scratch.hpp"
 namespace caf_decal {
-// Experimental startup-only patch. Caller must already verify all live text,
+// Experimental startup-only patch. Caller must verify the exact engine binary, target function and direct-call entries,
 // retain module references and prepare the executable private clone.
 enum class InstallResult { rejected, installed, installed_warning };
 struct InstallReport { InstallResult result; const char* reason; unsigned threads; };

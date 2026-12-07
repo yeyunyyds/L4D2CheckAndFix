@@ -32,7 +32,7 @@ void init(){InitOnceExecuteOnce(&once,configure,nullptr,nullptr);}
 class Plugin final:public IL4NPlugin {
 public:
     const char* GetName() override {return "L4D2DecalResearch";}
-    const char* GetVersion() override {return "0.4.4-owner-research";}
+    const char* GetVersion() override {return "0.5.0-scoped-experimental";}
     void OnModuleLoaded(const char* name,std::uintptr_t h) override {
         if(!name || (_stricmp(name,"studiorender") && _stricmp(name,"studiorender.dll"))) return;
         init(); if(enabled) caf_decal::observe_module(reinterpret_cast<HMODULE>(h));

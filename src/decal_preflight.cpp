@@ -1,7 +1,7 @@
 #include "decal_preflight.hpp"
 #include "decal_clone.hpp"
 #include "decal_diff.hpp"
-#include "decal_detour.hpp"
+#include "decal_scope.hpp"
 #include "decal_entry.hpp"
 #include "decal_scratch.hpp"
 #include "studio_log.hpp"
@@ -73,6 +73,14 @@ void log_l4n() noexcept {
     sprintf_s(line,"decal_preflight l4n_sha256=%s size=%lu",hash,size);
     log(line);
 }
+bool executable_address(std::uint32_t address,void*) noexcept {
+    MEMORY_BASIC_INFORMATION mbi{};
+    if(VirtualQuery(reinterpret_cast<LPCVOID>(static_cast<uintptr_t>(address)),&mbi,sizeof(mbi))!=sizeof(mbi) ||
+       mbi.State!=MEM_COMMIT || (mbi.Protect&(PAGE_GUARD|PAGE_NOACCESS))) return false;
+    const DWORD p=mbi.Protect&0xff;
+    return p==PAGE_EXECUTE || p==PAGE_EXECUTE_READ ||
+           p==PAGE_EXECUTE_READWRITE || p==PAGE_EXECUTE_WRITECOPY;
+}
 bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noexcept {
     // Only reached after exact disk hash; still bound all reads.
     const auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(raw);
@@ -128,108 +136,44 @@ bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noe
         pos+=block->SizeOfBlock;
     }
     if(fixups!=9) return false;
-    // Compare the complete relocated .text with a bounded, read-only
-    // difference report. Every unknown change still fails closed.
-    unsigned char actual[4096]{};
+    // Full relocated text snapshot, but authorize only known-safe exact scope:
+    // our whole function and 32 bytes at each direct-call entry remain exact.
+    // Outside that scope only validated five-byte function-entry detours count.
+    Buffer live(text->SizeOfRawData);
+    if(!live.p) return false;
     DiffReport report;
     for(DWORD pos=0;pos<text->SizeOfRawData;){
-        const DWORD n=(text->SizeOfRawData-pos<sizeof(actual))?text->SizeOfRawData-pos:sizeof(actual);
-        if(!read(base+text->VirtualAddress+pos,actual,n)) return false;
-        report.feed(text->VirtualAddress+pos,expected.p+pos,actual,n);
+        const DWORD n=(text->SizeOfRawData-pos<4096)?text->SizeOfRawData-pos:4096;
+        if(!read(base+text->VirtualAddress+pos,live.p+pos,n)) return false;
+        report.feed(text->VirtualAddress+pos,expected.p+pos,live.p+pos,n);
         pos+=n;
     }
-    const auto* verified=expected.p+begin_rva-text->VirtualAddress;
+    const auto scope=audit_scope(expected.p,live.p,text->VirtualAddress,text->SizeOfRawData,
+        static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(mod)),&executable_address);
+    {
+        char line[256]{};
+        sprintf_s(line,
+            "decal_scope status=%s reason=%s failure_rva=0x%lx external_detours=%u changed=%u",
+            scope.ok?"verified":"rejected",scope.reason,scope.failure_rva,scope.detours,scope.changed);
+        log(line);
+    }
     if(report.total_bytes){
-        char line[512]{};
+        char line[256]{};
         sprintf_s(line,
-            "decal_diff summary bytes=%lu ranges=%lu recorded=%lu truncated=%u clone_bytes=%lu entry_bytes=%lu allocation_bytes=%lu rel32_site_bytes=%lu near_target_bytes=%lu decision=reject",
-            report.total_bytes,report.total_ranges,report.stored_ranges,
-            report.truncated()?1u:0u,report.clone_bytes,report.entry_bytes,
-            report.allocation_bytes,report.callsite_bytes,report.near_target_bytes);
+            "decal_diff summary bytes=%lu ranges=%lu clone_bytes=%lu near_target_bytes=%lu external_detours=%u decision=%s",
+            report.total_bytes,report.total_ranges,report.clone_bytes,
+            report.near_target_bytes,scope.detours,scope.ok?"scoped_accept":"reject");
         log(line);
-        constexpr char hex[]="0123456789ABCDEF";
-        for(unsigned i=0;i<report.stored_ranges;++i){
-            const auto& range=report.ranges[i];
-            char before[sample_diff_bytes*2+1]{},after[sample_diff_bytes*2+1]{};
-            for(unsigned j=0;j<range.sample_size;++j){
-                before[2*j]=hex[range.expected[j]>>4];
-                before[2*j+1]=hex[range.expected[j]&15];
-                after[2*j]=hex[range.actual[j]>>4];
-                after[2*j+1]=hex[range.actual[j]&15];
-            }
-            sprintf_s(line,
-                "decal_diff range=%u rva=0x%lx length=%lu flags=0x%X sample_bytes=%u original=%s live=%s",
-                i+1,range.first_rva,range.length,range.kind,
-                static_cast<unsigned>(range.sample_size),before,after);
-            log(line);
-        }
-        log("decal_diff flags=1:cloned_body 2:entry 4:allocation 8:direct_call_site 16:near_direct_target; proximity_is_not_dependency_proof");
-        unsigned decoded_hooks=0,decoded_bytes=0;
-        for(unsigned i=0;i<report.stored_ranges;++i){
-            const auto rva=report.ranges[i].first_rva;
-            if(rva<text->VirtualAddress || rva-text->VirtualAddress>text->SizeOfRawData-5)
-                continue;
-            const auto offset=rva-text->VirtualAddress;
-            std::uint8_t actual5[5]{},before5[5]{};
-            memcpy(before5,expected.p+offset,5);
-            if(!read(base+rva,actual5,5)) continue;
-            ObservedDetour detour{};
-            if(!decode_observed_detour(static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(mod)),
-                rva,before5,actual5,detour)) continue;
-            ++decoded_hooks;decoded_bytes+=detour.changed_bytes;
-            MEMORY_BASIC_INFORMATION mem{};
-            const auto* target=reinterpret_cast<const void*>(static_cast<uintptr_t>(detour.destination));
-            const auto queried=VirtualQuery(target,&mem,sizeof(mem))==sizeof(mem);
-            const char* memory_type=!queried?"query_failed":
-                mem.Type==MEM_IMAGE?"image":mem.Type==MEM_PRIVATE?"private":
-                mem.Type==MEM_MAPPED?"mapped":"other";
-            HMODULE owner=nullptr;
-            bool has_owner=GetModuleHandleExW(
-                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                reinterpret_cast<LPCWSTR>(target),&owner)!=FALSE;
-            char owner_name[144]="unknown";
-            std::uint32_t owner_rva=0;
-            if(has_owner){
-                wchar_t wide_path[4096]{};
-                const DWORD length=GetModuleFileNameW(owner,wide_path,_countof(wide_path));
-                if(length && length<_countof(wide_path)){
-                    const wchar_t* slash=wcsrchr(wide_path,L'\\');
-                    const wchar_t* slash2=wcsrchr(wide_path,L'/');
-                    const wchar_t* name=slash&&(!slash2||slash>slash2)?slash+1:slash2?slash2+1:wide_path;
-                    if(!WideCharToMultiByte(CP_UTF8,0,name,-1,owner_name,sizeof(owner_name),nullptr,nullptr))
-                        strcpy_s(owner_name,"encoding_failed");
-                }
-                owner_rva=detour.destination-static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(owner));
-            }
-            unsigned char destbytes[8]{};
-            const bool dest_read=queried && mem.State==MEM_COMMIT && read(target,destbytes,sizeof(destbytes));
-            constexpr char hex[]="0123456789ABCDEF";
-            char target_prefix[17]="unreadable";
-            if(dest_read){
-                for(unsigned j=0;j<8;++j){
-                    target_prefix[j*2]=hex[destbytes[j]>>4];
-                    target_prefix[j*2+1]=hex[destbytes[j]&15];
-                }
-                target_prefix[16]=0;
-            }
-            sprintf_s(line,
-                "decal_detour source_rva=0x%lx target=0x%08lx owner=%s owner_rva=0x%lx mem=%s changed=%u first8=%s",
-                rva,detour.destination,owner_name,owner_rva,memory_type,
-                detour.changed_bytes,target_prefix);
-            log(line);
-        }
-        sprintf_s(line,
-            "decal_detour summary hooks=%u reconstructed_changed_bytes=%u total_changed_bytes=%lu owner_does_not_prove_compatibility=1",
-            decoded_hooks,decoded_bytes,report.total_bytes);
-        log(line);
-
-        log("decal_preflight status=live_code_rejected unknown_changes=1");
+    }
+    if(!scope.ok){
+        log("decal_preflight status=live_code_rejected scoped_audit=failed");
         return false;
     }
+    const auto* verified=expected.p+begin_rva-text->VirtualAddress;
     // A second targeted live read prevents copying from an unchecked live range.
     if(!read(base+begin_rva,original.data(),original.size()) ||
         memcmp(original.data(),verified,original.size())) return false;
-    log("decal_preflight live_text=match adddecal_fixups=9");
+    log("decal_preflight live_text=scoped_match adddecal_fixups=9");
     return true;
 }
 }
@@ -273,12 +217,11 @@ void run_checks() noexcept {
        !FlushInstructionCache(GetCurrentProcess(),candidate.p,code.size())){
         log("decal_preflight status=rx_rejected");return;
     }
-    // v0.4.3 is exclusively a read-only attribution probe even when a
-    // legacy ActiveFix=1 configuration is still present. The full patch
-    // transaction remains in source for subsequent independently gated work.
-    log("decal_preflight status=ready clone_bytes=1411 mode=diff_attribution_read_only no_entry_patch=1");
-    return;
-#if defined(CAF_DECAL_ENABLE_LIVE_INSTALL) && CAF_DECAL_ENABLE_LIVE_INSTALL
+    if(!InterlockedCompareExchange(&active_mode,0,0)){
+        log("decal_preflight status=ready mode=verified_read_only no_entry_patch=1");
+        return;
+    }
+    log("decal_fix event=install_attempt scope=verified mode=offline_experimental");
 
     // Pin the verified engine module before publishing any executable pointer.
     HMODULE pinned=nullptr;
@@ -294,10 +237,9 @@ void run_checks() noexcept {
         result.result==InstallResult::installed_warning?"installed_warning":"rejected",
         result.reason,result.threads);
     log(line);
-#endif
 }
 DWORD WINAPI worker(void*) noexcept {
-    log("decal_preflight event=worker_begin version=0.4.4");
+    log("decal_preflight event=worker_begin version=0.5.0");
     run_checks();
     return 0;
 }
@@ -333,7 +275,7 @@ void observe_module(HMODULE module) noexcept {
 void preflight() noexcept {
     if(InterlockedExchange(&launched,1)) return;
     char line[250]{};
-    sprintf_s(line,"decal_preflight event=game_launch version=0.4.4 module_callback_seen=%ld tick=%llu",
+    sprintf_s(line,"decal_preflight event=game_launch version=0.5.0 module_callback_seen=%ld tick=%llu",
         InterlockedCompareExchange(&observed,0,0),static_cast<unsigned long long>(GetTickCount64()));
     log(line);
     if(!GetModuleHandleW(L"studiorender.dll")){
