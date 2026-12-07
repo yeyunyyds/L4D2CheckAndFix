@@ -10,6 +10,7 @@ namespace studio_model {
 void configure(bool enabled) noexcept;
 bool enabled() noexcept;
 void tryInstall() noexcept;
+bool installed() noexcept;
 #ifdef L4D2_STUDIO_TEST
 using LoadModel = bool(__thiscall*)(void*, void*, void*, void*);
 bool testInstallSlot(void** slot, LoadModel original) noexcept;
