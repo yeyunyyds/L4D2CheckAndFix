@@ -1,0 +1,175 @@
+{
+  "shader": {
+    "sha256": "0db402cc58f86aa4318d5cdb59c8f081a77374448e5d0214a3618910568c3aa6",
+    "timestamp": 1782844938,
+    "image_size": 1044480,
+    "size": 897328,
+    "sites": [
+      [
+        "A_legacy_index_test",
+        41520,
+        "558bec833d38e40c100056578b7d088bf17512a134e40c103b461c75083b3dac9a0c107449"
+      ],
+      [
+        "A_legacy_index_call",
+        41557,
+        "8b561ca1e83e0d108b128b0852508b81a0010000ffd0"
+      ],
+      [
+        "A_legacy_index_bookkeeping",
+        41604,
+        "897e588b761c8b0e893534e40c10890d38e40c10893dac9a0c10"
+      ],
+      [
+        "A_new_index_buffer",
+        39648,
+        "833d34e40c1000568bf1750ea138e40c103b46080f8491000000"
+      ],
+      [
+        "A_mesh_manager_index",
+        46912,
+        "568bb1480500005785f674058b7e08eb0233ff833d34e40c1000750c393d38e40c100f848b000000"
+      ],
+      [
+        "B_flex_stream_active",
+        30425,
+        "8b4e388b591c8b09a1e83e0d108b108b9290010000538b5e4053516a0250ffd2"
+      ],
+      [
+        "B_flex_stream_fallback",
+        30547,
+        "8b4e188b591c8b09a1e83e0d108b108b92900100005357516a0250ffd2"
+      ],
+      [
+        "B_instance_flex_stream",
+        45712,
+        "8b4f188b491ca1e83e0d108b108b9290010000518b4f188b0956516a0250ffd2"
+      ],
+      [
+        "B_instance_color_stream",
+        45952,
+        "8b4e1ca1e83e0d108b108b9290010000518b0e53516a0150ffd2"
+      ],
+      [
+        "C_skinning_entry",
+        76368,
+        "558bec83ec0c578bf933c0897df839874818000075178d8f58120000398fc02d0000750932c05f8be55dc204008b4d0853c6875512000001568945f439410c"
+      ],
+      [
+        "C_remapped_bones",
+        76449,
+        "8b510c8b45fc8b1cc28d04c28b40048d3440a1e83e0d10c1e6040371108b088b91780100006a03568d5c5b3a5350ffd2"
+      ],
+      [
+        "C_contiguous_bones",
+        76593,
+        "8b59103bd874638b410883f8017d05b8010000008d3440a1e83e0d108b1056536a3a508b8278010000ffd0"
+      ],
+      [
+        "C_identity_bone",
+        76699,
+        "a1e83e0d108b106a0368109d0c106a3a508b8278010000ffd0"
+      ]
+    ]
+  },
+  "studio": {
+    "sha256": "a7efe8304d0e0bb5cfa87193d234670ea59ead1323d43a10da60b2fbd6f65d14",
+    "timestamp": 1794274100,
+    "image_size": 4534272,
+    "size": 634672,
+    "sites": [
+      [
+        "F_compute_entry",
+        38016,
+        "558bec83ec28a1f4e007105356578bf933c9894de8894dec39480874378b400868f8e307108b5050"
+      ],
+      [
+        "F_native_cache_check",
+        38146,
+        "8d8f20080000e8a37effff84c0742e"
+      ],
+      [
+        "F_pack_entry",
+        56688,
+        "558bec81ec14020000a170cf081033c58945fca1f4e007105333db568b7508899d08feffff899d0cfeffff898d00feffff89b510feffff395808743a8b4008686ce4"
+      ],
+      [
+        "F_acquire_and_begin",
+        56908,
+        "8b078b90000200008bcfffd28b4e1453516a0a508d8d14feffff898504feffffe8df5cffff"
+      ],
+      [
+        "F_vertex_loop_start",
+        56967,
+        "395a140f8ef70000008bb500feffff0f57c08b4dc081c6200800008b8510feffff8b50100fb7045a"
+      ],
+      [
+        "F_vertex_loop_backedge",
+        57202,
+        "43894dc03b5a140f8c23ffffff"
+      ],
+      [
+        "F_compute_then_pack",
+        62100,
+        "e8e7a1ffff568bcbe8cfeaffff"
+      ],
+      [
+        "E_bodypart_selection",
+        68564,
+        "e8f713ffff"
+      ],
+      [
+        "E_opaque_render_final",
+        68651,
+        "e880feffff"
+      ],
+      [
+        "E_translucent_render_final",
+        68742,
+        "e825feffff"
+      ],
+      [
+        "E_flashlight_render_model",
+        69061,
+        "e876fdffff"
+      ],
+      [
+        "E_shadow_render_model",
+        69206,
+        "e8e5fcffff"
+      ],
+      [
+        "E_base_render_model",
+        405957,
+        "e876d9faff"
+      ],
+      [
+        "E_base_draw_shadows",
+        405999,
+        "e8bcdafaff"
+      ],
+      [
+        "E_static_render_model",
+        406449,
+        "e88ad7faff"
+      ],
+      [
+        "E_static_draw_shadows",
+        406483,
+        "e8d8d8faff"
+      ],
+      [
+        "E_final_preparation",
+        68309,
+        "e88682ffff8b86b4000000508bcee8c8ddffff57"
+      ]
+    ]
+  },
+  "client": {
+    "sha256": "4d01ed9fb856d57ce549b8587c386f361083ee581b001295fac0eff4c835d52d",
+    "timestamp": 1794952363,
+    "image_size": 9842688,
+    "size": 8305664,
+    "sites": []
+  }
+}
