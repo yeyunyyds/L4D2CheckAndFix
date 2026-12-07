@@ -1,4 +1,5 @@
 #include "studio_log.hpp"
+#include <cstdlib>
 #include "studio_model_context.h"
 #include <cstdio>
 #include <cstring>

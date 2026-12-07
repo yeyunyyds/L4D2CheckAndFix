@@ -1,10 +1,13 @@
 // Standalone preflight plugin: never installs any CAF hook.
 #include <windows.h>
+#include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <cstdint>
 #include "l4n/l4n_plugin.h"
 #include "decal_preflight.hpp"
 #include "studio_log.hpp"
+#include <cstdlib>
 namespace {
 INIT_ONCE once=INIT_ONCE_STATIC_INIT;
 bool enabled=false;
