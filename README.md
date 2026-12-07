@@ -1,4 +1,4 @@
-# L4D2CheckAndFix — v0.4.0 framework-v2 experimental
+# L4D2CheckAndFix — v0.5.0 framework-v2 with optional Decal
 
 Single L4N x86 DLL with independent stability guards, intended for **local/offline tests only**. The architecture specification is in [docs/architecture.md](docs/architecture.md).
 
@@ -7,8 +7,9 @@ This branch migrates the previously tested code paths **without changing origina
 - WeaponTeleport: A, invalid transform fallback before weapon Teleport
 - IVPHullGuard: B empty-list guard plus C read-only diagnostics
 - StudioModel: optional StudioRender LoadModel fault diagnostics, off by default
+- Decal: opt-in AddDecal stack/heap allocation migration, disabled by default; integrated from the verified v0.5.0 experimental hook
 
-The Decal stack/heap prototype is not included. A single module can be rejected without disabling the others. Hook ownership only detects overlapping CheckAndFix reservations: it does **not** detect arbitrary third-party hooks. Exact disk SHA256 and live-code checks remain mandatory. StudioRender retains its full relocated .text verification.
+Decal is compiled into the same DLL and shares the framework registry, logger, conflict claims and one-shot lifecycle. It remains **off by default** because real high-poly heap migration and crash prevention are not yet proven. A single module can be rejected without disabling the others. Hook ownership only detects overlapping CheckAndFix reservations: it does **not** detect arbitrary third-party hooks. Exact disk SHA256 and live-code checks remain mandatory. StudioModel retains its full relocated .text verification; Decal uses precise function/callee-entry verification and accepts only bounded external entry detours.
 
 The plugin now uses a static module registry, once-only install states, shared SHA256 cache for server/vphysics, a byte-range ownership register, and one log writer. Existing StudioModel TLS/SEH, IVP exception observation and verified machine code are retained. This is a framework migration, **not** proof of a native crash fix.
 
@@ -26,7 +27,11 @@ Enabled=0
 [WeaponHull]
 TransformGuard=1
 HullGuard=1
+[Decal]
+Enabled=0
 ```
+
+Decal creates no second plugin DLL or separate INI. If explicitly enabled, its install result appears as `module=Decal status=active/rejected` in the unified `L4D2CheckAndFix.log`; `active` means installation only, not a proven crash fix. Do not simultaneously load `L4D2DecalResearch.dll`, and do not turn Decal on in VAC-protected play based on an unverified safety assumption. The earlier isolated test demonstrated `status=installed` with zero-vertex native allocations; no nonzero heap allocation has been verified. Testing remains offline/-insecure and the game must be completely restarted to switch the module.
 
 StudioModel diagnostics still log model load begin/end synchronously when enabled; leave off unless investigating the renderer. LDB `client.studioModelDiagnostics` must be disabled before using the CAF StudioModel module. Avoid hot-reloading the plugin. The CLI or VAC configuration is outside this plugin; **no VAC safety guarantee** is made.
 

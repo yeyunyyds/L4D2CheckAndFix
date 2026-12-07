@@ -139,6 +139,9 @@ InstallReport install_entry(unsigned char* entry,const Original& expected,Clone 
     // Retain the published clone for process lifetime on all exit paths.
     // An uncertain flush/rollback must not leave a dangling executable target.
     auto reject=[&](const char* reason,unsigned n) noexcept {
+        // Rejections are confirmed not to own the entry; clear target to
+        // allow synthetic retry tests. Clone memory remains resident anyway.
+        InterlockedExchangePointer(&target,nullptr);
         return InstallReport{InstallResult::rejected,reason,n};
     };
     unsigned char patch[8]{};
