@@ -1,5 +1,6 @@
 #include "decal_preflight.hpp"
 #include "decal_clone.hpp"
+#include "decal_diff.hpp"
 #include "decal_entry.hpp"
 #include "decal_scratch.hpp"
 #include "studio_log.hpp"
@@ -126,23 +127,43 @@ bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noe
         pos+=block->SizeOfBlock;
     }
     if(fixups!=9) return false;
-    // Compare full code, not just the AddDecal window. Log first changed byte.
+    // Compare the complete relocated .text with a bounded, read-only
+    // difference report. Every unknown change still fails closed.
     unsigned char actual[4096]{};
-    DWORD differences=0, first=0;
+    DiffReport report;
     for(DWORD pos=0;pos<text->SizeOfRawData;){
         const DWORD n=(text->SizeOfRawData-pos<sizeof(actual))?text->SizeOfRawData-pos:sizeof(actual);
         if(!read(base+text->VirtualAddress+pos,actual,n)) return false;
-        for(DWORD i=0;i<n;++i) if(actual[i]!=expected.p[pos+i]){
-            if(!differences) first=text->VirtualAddress+pos+i;
-            ++differences;
-        }
+        report.feed(text->VirtualAddress+pos,expected.p+pos,actual,n);
         pos+=n;
     }
     const auto* verified=expected.p+begin_rva-text->VirtualAddress;
-    if(differences){
-        char line[180]{};
-        sprintf_s(line,"decal_preflight live_text=changed bytes=%lu first_rva=0x%lx",differences,first);
+    if(report.total_bytes){
+        char line[512]{};
+        sprintf_s(line,
+            "decal_diff summary bytes=%lu ranges=%lu recorded=%lu truncated=%u clone_bytes=%lu entry_bytes=%lu allocation_bytes=%lu rel32_site_bytes=%lu near_target_bytes=%lu decision=reject",
+            report.total_bytes,report.total_ranges,report.stored_ranges,
+            report.truncated()?1u:0u,report.clone_bytes,report.entry_bytes,
+            report.allocation_bytes,report.callsite_bytes,report.near_target_bytes);
         log(line);
+        constexpr char hex[]="0123456789ABCDEF";
+        for(unsigned i=0;i<report.stored_ranges;++i){
+            const auto& range=report.ranges[i];
+            char before[sample_diff_bytes*2+1]{},after[sample_diff_bytes*2+1]{};
+            for(unsigned j=0;j<range.sample_size;++j){
+                before[2*j]=hex[range.expected[j]>>4];
+                before[2*j+1]=hex[range.expected[j]&15];
+                after[2*j]=hex[range.actual[j]>>4];
+                after[2*j+1]=hex[range.actual[j]&15];
+            }
+            sprintf_s(line,
+                "decal_diff range=%u rva=0x%lx length=%lu flags=0x%X sample_bytes=%u original=%s live=%s",
+                i+1,range.first_rva,range.length,range.kind,
+                static_cast<unsigned>(range.sample_size),before,after);
+            log(line);
+        }
+        log("decal_diff flags=1:cloned_body 2:entry 4:allocation 8:direct_call_site 16:near_direct_target; proximity_is_not_dependency_proof");
+        log("decal_preflight status=live_code_rejected unknown_changes=1");
         return false;
     }
     // A second targeted live read prevents copying from an unchecked live range.
@@ -212,7 +233,7 @@ void run_checks() noexcept {
     log(line);
 }
 DWORD WINAPI worker(void*) noexcept {
-    log("decal_preflight event=worker_begin version=0.4.2");
+    log("decal_preflight event=worker_begin version=0.4.3");
     run_checks();
     return 0;
 }
@@ -248,7 +269,7 @@ void observe_module(HMODULE module) noexcept {
 void preflight() noexcept {
     if(InterlockedExchange(&launched,1)) return;
     char line[250]{};
-    sprintf_s(line,"decal_preflight event=game_launch version=0.4.2 module_callback_seen=%ld tick=%llu",
+    sprintf_s(line,"decal_preflight event=game_launch version=0.4.3 module_callback_seen=%ld tick=%llu",
         InterlockedCompareExchange(&observed,0,0),static_cast<unsigned long long>(GetTickCount64()));
     log(line);
     if(!GetModuleHandleW(L"studiorender.dll")){
