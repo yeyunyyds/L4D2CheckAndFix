@@ -20,6 +20,10 @@ jobs:
           if errorlevel 1 exit /b 1
           build\guard_test.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\framework_core_test.cpp src\core\runtime.cpp /Fe:build\framework_core_test.exe /link bcrypt.lib
+          if errorlevel 1 exit /b 1
+          build\framework_core_test.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /std:c++17 /EHsc /W4 /MT /I src tests\weapon_hull_policy_test.cpp /Fe:build\weapon_hull_policy_test.exe
           if errorlevel 1 exit /b 1
           build\weapon_hull_policy_test.exe
