@@ -176,6 +176,13 @@ void finish(Module& m,bool ok,const char* reason) noexcept {
        m.name,ok?"active":"rejected",reason?reason:"none");
     log(line);
 }
+void fail(Module& m,const char* reason) noexcept {
+    InterlockedExchange(&m.state,static_cast<LONG>(State::failed));
+    char line[256]{};
+    std::snprintf(line,sizeof(line),"[CAF] module=%s status=failed reason=%s\n",
+       m.name,reason?reason:"exception");
+    log(line);
+}
 void disable(Module& m) noexcept {
     InterlockedExchange(&m.state,static_cast<LONG>(State::disabled));
 }
