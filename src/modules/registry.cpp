@@ -33,7 +33,8 @@ template<class Fn>
 void execute(Module& m,Fn fn) noexcept {
     if(!caf_core::begin(m))return;
     bool ok=false;
-    try {ok=fn();} catch(...) {caf_core::log("[CAF] module installer threw; no retry\n");}
+    try {ok=fn();}
+    catch(...) {caf_core::fail(m,"installer_exception_no_retry");return;}
     caf_core::finish(m,ok,ok?"installed":"identity_conflict_or_install_failed");
 }
 bool matches(const char* actual,const char* expected) noexcept {
