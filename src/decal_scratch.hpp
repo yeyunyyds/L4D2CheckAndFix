@@ -28,6 +28,7 @@ struct Scratch {
     void* raw = nullptr;
     Route route = Route::skip;
     std::uint32_t bytes = 0;
+    std::int32_t count = 0;
     bool used = false;
     bool cleanup_ok = true;
     Scratch() = default;

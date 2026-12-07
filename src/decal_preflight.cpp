@@ -1,5 +1,6 @@
 #include "decal_preflight.hpp"
 #include "decal_clone.hpp"
+#include "decal_entry.hpp"
 #include "decal_scratch.hpp"
 #include "studio_log.hpp"
 #include <bcrypt.h>
@@ -51,7 +52,7 @@ bool load_file(HMODULE module,Buffer& raw,DWORD size) noexcept {
         && ReadFile(file.h,raw.p,size,&got,nullptr) && got==size;
 }
 void log(const char* s) noexcept {caf_studio::logDiagnostic(s,true);}
-volatile LONG observed=0, launched=0;
+volatile LONG observed=0, launched=0, active_mode=0;
 void log_l4n() noexcept {
     Module mod(L"left4neko.dll");
     if(!mod.h){log("decal_preflight l4n=missing");return;}
@@ -178,11 +179,27 @@ void run_checks() noexcept {
        !FlushInstructionCache(GetCurrentProcess(),candidate.p,code.size())){
         log("decal_preflight status=rx_rejected");return;
     }
-    log("decal_preflight status=ready clone_bytes=1411 mode=read_only_no_entry_patch no_clone_execution=1");
-    // Free candidate at scope exit. No hook, published pointer or call into the game.
+    if(!InterlockedCompareExchange(&active_mode,0,0)){
+        log("decal_preflight status=ready clone_bytes=1411 mode=read_only_no_entry_patch no_clone_execution=1");
+        return;
+    }
+    // Pin the verified engine module before publishing any executable pointer.
+    HMODULE pinned=nullptr;
+    if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
+         reinterpret_cast<LPCWSTR>(module.h),&pinned) || pinned!=module.h){
+        log("decal_fix status=rejected reason=module_pin_failed");return;
+    }
+    const auto result=install_entry(reinterpret_cast<unsigned char*>(module.h)+begin_rva,
+         original,reinterpret_cast<Clone>(candidate.p));
+    if(result.result!=InstallResult::rejected) candidate.p=nullptr; // process lifetime
+    sprintf_s(line,"decal_fix status=%s reason=%s threads=%u entry=0x83e0",
+        result.result==InstallResult::installed?"installed":
+        result.result==InstallResult::installed_warning?"installed_warning":"rejected",
+        result.reason,result.threads);
+    log(line);
 }
 DWORD WINAPI worker(void*) noexcept {
-    log("decal_preflight event=worker_begin version=0.3.1");
+    log("decal_preflight event=worker_begin version=0.4.0");
     run_checks();
     return 0;
 }
@@ -201,9 +218,10 @@ void schedule_if_ready() noexcept {
     if(!QueueUserWorkItem(&worker,nullptr,WT_EXECUTEDEFAULT)){
         log("decal_preflight status=worker_queue_failed");return;
     }
-    caf_studio::logDiagnostic("decal_preflight event=worker_queued mode=read_only");
+    caf_studio::logDiagnostic("decal_preflight event=worker_queued");
 }
 }
+void set_active(bool active) noexcept {InterlockedExchange(&active_mode,active?1:0);}
 void observe_module(HMODULE module) noexcept {
     if(!module || module!=GetModuleHandleW(L"studiorender.dll")) return;
     if(!InterlockedExchange(&observed,1)){

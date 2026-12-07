@@ -1,4 +1,4 @@
-// Standalone preflight plugin: never installs any CAF hook.
+// Standalone offline experiment; active repair is explicitly opt-in.
 #include <windows.h>
 #include <cstdlib>
 #include <cstring>
@@ -22,6 +22,7 @@ BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     if(wcscpy_s(slash+1,cap,L"L4D2DecalResearch.ini")) return TRUE;
     enabled=GetPrivateProfileIntW(L"DecalResearch",L"Enabled",0,path)==1;
     if(!enabled) return TRUE;
+    caf_decal::set_active(GetPrivateProfileIntW(L"DecalResearch",L"ActiveFix",0,path)==1);
     if(wcscpy_s(slash+1,cap,L"L4D2DecalResearch.log")) return TRUE;
     HANDLE h=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
     caf_studio::setLogFile(h);
@@ -31,7 +32,7 @@ void init(){InitOnceExecuteOnce(&once,configure,nullptr,nullptr);}
 class Plugin final:public IL4NPlugin {
 public:
     const char* GetName() override {return "L4D2DecalResearch";}
-    const char* GetVersion() override {return "0.3.1-preflight";}
+    const char* GetVersion() override {return "0.4.0-experimental";}
     void OnModuleLoaded(const char* name,std::uintptr_t h) override {
         if(!name || (_stricmp(name,"studiorender") && _stricmp(name,"studiorender.dll"))) return;
         init(); if(enabled) caf_decal::observe_module(reinterpret_cast<HMODULE>(h));

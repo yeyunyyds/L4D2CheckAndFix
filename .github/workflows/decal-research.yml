@@ -28,10 +28,14 @@ jobs:
           if errorlevel 1 exit /b 1
           build\decal_clone_execute.exe
           if errorlevel 1 exit /b 1
-          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /LD /I vendor /I src src\decal_research_plugin.cpp src\decal_preflight.cpp src\decal_scratch.cpp src\studio_log.cpp src\studio_model_context.cpp /link /OUT:build\L4D2DecalResearch.dll /DEF:src\L4D2CheckAndFix.def bcrypt.lib
+          cl /nologo /std:c++17 /EHsc /W4 /O2 /MT /DCAF_DECAL_ENTRY_TEST /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\decal_entry_native.cpp src\decal_entry.cpp src\decal_scratch.cpp /Fe:build\decal_entry_native.exe
+          if errorlevel 1 exit /b 1
+          build\decal_entry_native.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /LD /I vendor /I src src\decal_research_plugin.cpp src\decal_preflight.cpp src\decal_entry.cpp src\decal_scratch.cpp src\studio_log.cpp src\studio_model_context.cpp /link /OUT:build\L4D2DecalResearch.dll /DEF:src\L4D2CheckAndFix.def bcrypt.lib
           if errorlevel 1 exit /b 1
           dumpbin /exports build\L4D2DecalResearch.dll
-      - name: Package preflight only
+      - name: Package offline experiment
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build/package/bin/neko/plugins | Out-Null
@@ -39,6 +43,6 @@ jobs:
           Copy-Item docs/DECAL-PREFLIGHT.md build/package/
       - uses: actions/upload-artifact@v4
         with:
-          name: L4D2DecalResearch-v0.3.1-preflight-x86
+          name: L4D2DecalResearch-v0.4.0-experimental-x86
           path: build/package/
           if-no-files-found: error

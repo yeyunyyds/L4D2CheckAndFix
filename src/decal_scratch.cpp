@@ -10,6 +10,7 @@ std::uintptr_t prepare(Scratch& ctx, std::int32_t count,
                        std::uintptr_t headroom, bool known) noexcept {
     if (ctx.used) return 0;
     ctx.used = true;
+    ctx.count = count;
     const auto d = decide(count, headroom, known);
     ctx.bytes = d.bytes;
     if (d.route == Route::skip) return 0;
