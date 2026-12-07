@@ -1,4 +1,5 @@
 #include "weapon_hull_guard.hpp"
+#include "core/runtime.hpp"
 #include "weapon_hull_policy.hpp"
 #include <cstdint>
 #include <cstdio>
@@ -276,29 +277,53 @@ bool apply(unsigned char* base,Patch* p,unsigned count) noexcept {
         for(unsigned j=5;j<x.length;++j) bytes[x.offset+j]=0x90;
         std::memcpy(&x.before,x.original,8);std::memcpy(&x.after,bytes,8);
     }
+    // Reserve exact compare-exchange windows before mutating any site.
+    constexpr const char* owner="WeaponHull";
+    unsigned reserved=0;
+    for(;reserved<count;++reserved) {
+        if(!caf_core::reserve(owner,base+p[reserved].rva,8))break;
+    }
+    if(reserved!=count) {
+        while(reserved)caf_core::cancel(owner,base+p[--reserved].rva);
+        return false;
+    }
     HMODULE self=nullptr;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
-        reinterpret_cast<LPCWSTR>(&apply),&self)) return false;
+        reinterpret_cast<LPCWSTR>(&apply),&self)) {
+        for(unsigned i=0;i<count;++i)caf_core::cancel(owner,base+p[i].rva);
+        return false;
+    }
     auto start=base+p[0].rva;
     SIZE_T length=p[count-1].rva-p[0].rva+8;
     DWORD old=0;
-    if(!VirtualProtect(start,length,PAGE_EXECUTE_READWRITE,&old)) return false;
+    if(!VirtualProtect(start,length,PAGE_EXECUTE_READWRITE,&old)) {
+        for(unsigned i=0;i<count;++i)caf_core::cancel(owner,base+p[i].rva);
+        return false;
+    }
     unsigned done=0;
     for(;done<count;++done) {
         auto& x=p[done];
         if(InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(base+x.rva),x.after,x.before)!=x.before) break;
     }
     bool success=done==count;
+    bool rollbackClean=true;
     if(!success) {
         while(done) {
             auto& x=p[--done];
-            if(InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(base+x.rva),x.before,x.after)!=x.after)
+            if(InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(base+x.rva),x.before,x.after)!=x.after) {
+                rollbackClean=false;
                 log("[CAF weapon_hull] CRITICAL rollback conflict; exit process\n");
+            }
         }
     }
     if(!FlushInstructionCache(GetCurrentProcess(),start,length)) log("[CAF weapon_hull] WARNING instruction cache flush failed; exit process\n");
     DWORD unused=0;
     if(!VirtualProtect(start,length,old,&unused)) log("[CAF weapon_hull] WARNING protection restore failed; exit process\n");
+    for(unsigned i=0;i<count;++i) {
+        const auto site=base+p[i].rva;
+        if(success||!rollbackClean)caf_core::commit(owner,site);
+        else caf_core::cancel(owner,site);
+    }
     return success;
 }
 }
@@ -335,6 +360,7 @@ void install(HMODULE mod,bool server,DiskVerifier verify) {
         if(installed_b && !AddVectoredExceptionHandler(1,observe)) log("[CAF weapon_hull] first-chance observer unavailable\n");
     }
 }
+bool active(bool server) noexcept {return server?installed_a:installed_b;}
 void reportLaunch() noexcept {
     if(enable_a && !installed_a) log("[CAF weapon_hull] A not installed at launch; module callback only\n");
     if(enable_b && !installed_b) log("[CAF weapon_hull] B+C not installed at launch; module callback only\n");
