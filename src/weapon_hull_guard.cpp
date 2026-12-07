@@ -32,7 +32,7 @@ bool image(HMODULE module,bool server) noexcept {
        n->OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR32_MAGIC) return false;
     if(server) return n->FileHeader.TimeDateStamp==0x6afccca0u && n->OptionalHeader.SizeOfImage==0x982000u &&
         match(b+0x247f08,server_body) && match(b+0x248011,"8bb62402000085f60f8413010000");
-    return n->FileHeader.TimeDateStamp==0x6a440dc0u && n->OptionalHeader.SizeOfImage==0x1b5000u &&
+    return n->FileHeader.TimeDateStamp==0x6a440dc8u && n->OptionalHeader.SizeOfImage==0x1b5000u &&
         match(b+0x10eea0,physics_body);
 }
 void __cdecl reportA(unsigned stage,const unsigned char* frame) noexcept {
