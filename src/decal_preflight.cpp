@@ -1,6 +1,7 @@
 #include "decal_preflight.hpp"
 #include "decal_clone.hpp"
 #include "decal_diff.hpp"
+#include "decal_detour.hpp"
 #include "decal_entry.hpp"
 #include "decal_scratch.hpp"
 #include "studio_log.hpp"
@@ -163,6 +164,65 @@ bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noe
             log(line);
         }
         log("decal_diff flags=1:cloned_body 2:entry 4:allocation 8:direct_call_site 16:near_direct_target; proximity_is_not_dependency_proof");
+        unsigned decoded_hooks=0,decoded_bytes=0;
+        for(unsigned i=0;i<report.stored_ranges;++i){
+            const auto rva=report.ranges[i].first_rva;
+            if(rva<text->VirtualAddress || rva-text->VirtualAddress>text->SizeOfRawData-5)
+                continue;
+            const auto offset=rva-text->VirtualAddress;
+            std::uint8_t actual5[5]{},before5[5]{};
+            memcpy(before5,expected.p+offset,5);
+            if(!read(base+rva,actual5,5)) continue;
+            ObservedDetour detour{};
+            if(!decode_observed_detour(static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(mod)),
+                rva,before5,actual5,detour)) continue;
+            ++decoded_hooks;decoded_bytes+=detour.changed_bytes;
+            MEMORY_BASIC_INFORMATION mem{};
+            const auto* target=reinterpret_cast<const void*>(static_cast<uintptr_t>(detour.destination));
+            const auto queried=VirtualQuery(target,&mem,sizeof(mem))==sizeof(mem);
+            const char* memory_type=!queried?"query_failed":
+                mem.Type==MEM_IMAGE?"image":mem.Type==MEM_PRIVATE?"private":
+                mem.Type==MEM_MAPPED?"mapped":"other";
+            HMODULE owner=nullptr;
+            bool has_owner=GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(target),&owner)!=FALSE;
+            char owner_name[144]="unknown";
+            std::uint32_t owner_rva=0;
+            if(has_owner){
+                wchar_t wide_path[4096]{};
+                const DWORD length=GetModuleFileNameW(owner,wide_path,_countof(wide_path));
+                if(length && length<_countof(wide_path)){
+                    const wchar_t* slash=wcsrchr(wide_path,L'\\');
+                    const wchar_t* slash2=wcsrchr(wide_path,L'/');
+                    const wchar_t* name=slash&&(!slash2||slash>slash2)?slash+1:slash2?slash2+1:wide_path;
+                    if(!WideCharToMultiByte(CP_UTF8,0,name,-1,owner_name,sizeof(owner_name),nullptr,nullptr))
+                        strcpy_s(owner_name,"encoding_failed");
+                }
+                owner_rva=detour.destination-static_cast<std::uint32_t>(reinterpret_cast<uintptr_t>(owner));
+            }
+            unsigned char destbytes[8]{};
+            const bool dest_read=queried && mem.State==MEM_COMMIT && read(target,destbytes,sizeof(destbytes));
+            constexpr char hex[]="0123456789ABCDEF";
+            char target_prefix[17]="unreadable";
+            if(dest_read){
+                for(unsigned j=0;j<8;++j){
+                    target_prefix[j*2]=hex[destbytes[j]>>4];
+                    target_prefix[j*2+1]=hex[destbytes[j]&15];
+                }
+                target_prefix[16]=0;
+            }
+            sprintf_s(line,
+                "decal_detour source_rva=0x%lx target=0x%08lx owner=%s owner_rva=0x%lx mem=%s changed=%u first8=%s",
+                rva,detour.destination,owner_name,owner_rva,memory_type,
+                detour.changed_bytes,target_prefix);
+            log(line);
+        }
+        sprintf_s(line,
+            "decal_detour summary hooks=%u reconstructed_changed_bytes=%u total_changed_bytes=%lu owner_does_not_prove_compatibility=1",
+            decoded_hooks,decoded_bytes,report.total_bytes);
+        log(line);
+
         log("decal_preflight status=live_code_rejected unknown_changes=1");
         return false;
     }
@@ -237,7 +297,7 @@ void run_checks() noexcept {
 #endif
 }
 DWORD WINAPI worker(void*) noexcept {
-    log("decal_preflight event=worker_begin version=0.4.3");
+    log("decal_preflight event=worker_begin version=0.4.4");
     run_checks();
     return 0;
 }
@@ -273,7 +333,7 @@ void observe_module(HMODULE module) noexcept {
 void preflight() noexcept {
     if(InterlockedExchange(&launched,1)) return;
     char line[250]{};
-    sprintf_s(line,"decal_preflight event=game_launch version=0.4.3 module_callback_seen=%ld tick=%llu",
+    sprintf_s(line,"decal_preflight event=game_launch version=0.4.4 module_callback_seen=%ld tick=%llu",
         InterlockedCompareExchange(&observed,0,0),static_cast<unsigned long long>(GetTickCount64()));
     log(line);
     if(!GetModuleHandleW(L"studiorender.dll")){

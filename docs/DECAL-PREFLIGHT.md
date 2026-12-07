@@ -1,4 +1,4 @@
-# Decal research v0.4.3 — offline experimental repair
+# Decal research v0.4.4 — offline experimental repair
 
 This independent L4N v2 x86 research DLL does not replace CheckAndFix or LDB. v0.4.3 is forcibly read-only: no engine instruction patch or AddDecal entry hook can be installed with either ActiveFix setting. Enabled=1 ActiveFix=0 takes an immediate preflight snapshot; Enabled=1 ActiveFix=1 preserves the delayed thread-stability observation used in v0.4.2 for reproducibility, but STILL never installs. Test in a fresh offline/local -insecure session, then exit and collect the log.
 
@@ -23,3 +23,10 @@ Field v0.4.1 (PID 22908) matched StudioRender hash and live text, then rejected 
 User's late-initialization sample showed 13 changed live .text bytes starting at RVA 0x63080 after thread stability; exact changed bytes, spans and cause are still unknown. The tool now emits bounded up to 64 contiguous differing ranges with first 16 original/live changed bytes per range, total altered bytes, and conservative location flags (clone body, entry, allocation site, rel32 call instruction or proximity to a known direct target). Runs crossing 4096-byte read chunks remain one range. The flags are positional only and DO NOT determine a complete transitive dependency graph. A difference outside the clone is NOT treated as safe. All unknown differences still refuse active patching. No changes to the hook transaction, clone or allocation policy, and no scan-based authorization. CI synthetic tests include the 0x63080 pattern, chunk boundary continuity, critical address flags and 64-range truncation.
 
 Next research gate: obtain a fresh v0.4.3 log, decode actual bytes and determine ownership of every changed span (hook stub/target, executable mapping, reverse callers, data references) before considering a separately tested exact compatibility profile. Until then, the safe outcome is live_code_rejected. CheckAndFix, LDB and main remain untouched.
+
+
+## v0.4.4: reconstruct and attribute E9 entry detours (read-only)
+
+New user v0.4.3 run at StudioRender base 0x7AB00000 shows 13 differing bytes grouped into five delta-ranges but three complete 5-byte E9 near branches at RVA 0x63080 -> 0x783B4A10, 0x647A0 -> 0x783B1730, 0x64A60 -> 0x783B17B0. The first two second bytes remained unchanged, explaining the count of 13 instead of 15. All observed bytes fall outside AddDecal cloned body, known immediate CALL instructions and first 16 bytes of known direct CALL targets. That does not prove exclusion from the transitive dependency graph, nor identify the owner of the target. More importantly, this is a deterministic entry detour rather than random damage.
+
+The read-only probe now reconstructs full 5-byte E9 for known 55 8B EC prologues, logs the JMP destination (32-bit modular rel32), target memory mapping type, owning loaded image basename and offset if known, and eight target bytes when readable. It refuses to approve any patch or dependency based on this observation; unknown changes continue to hard-reject. No changes to existing Hook transaction, no engine writes, no extra game Hook. Owner identification is a lead, not a guarantee of harmlessness. A matching DLL filename or L4N hash alone must not be treated as compatibility evidence.
