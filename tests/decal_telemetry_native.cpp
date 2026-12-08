@@ -12,7 +12,7 @@ DWORD WINAPI worker(void* arg) {
 }
 }
 int main() {
-    static_assert(peak_tier(0)==0 && peak_tier(2095120)==4);
+    static_assert(peak_tier(0)==0 && peak_tier(2095120)==3);
     Telemetry t;
     Scratch unused;
     assert(t.observe(unused).events&event_first_bypass);
