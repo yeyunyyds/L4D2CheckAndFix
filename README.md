@@ -14,13 +14,35 @@ An L4N x86 plugin for Left 4 Dead 2 that provides targeted engine stability fixe
 
 | Module | Purpose | Default with packaged INI |
 | --- | --- | --- |
-| BoneCacheGuard | Protect against a known bone-cache release failure | Enabled |
-| WeaponTeleport | Guard against invalid weapon physics transforms | Enabled |
-| IVPHullGuard | Guard against a specific empty physics hull-list condition; bounded diagnostics | Enabled |
+| BoneCacheGuard | Protect against a known bone-cache release failure | Disabled |
+| WeaponTeleport | Guard against invalid weapon physics transforms | Disabled |
+| IVPHullGuard | Guard against a specific empty physics hull-list condition; bounded diagnostics | Disabled |
 | StudioModel | Optional model-load fault diagnostics | Disabled |
 | Decal | High-poly decal scratch-memory and rendering stability fixes | Disabled |
 
-The modules are independently configurable. The shared framework provides startup configuration, module status reporting, build identity checks, internal conflict tracking and a unified log. No original game DLL is distributed or modified on disk.
+All repairs, diagnostics and optional audits are disabled by default, including when the INI or an individual setting is missing. Enable only the feature matching a recurring crash report. The shared framework provides startup configuration, module status reporting, build identity checks, internal conflict tracking and a unified log. No original game DLL is distributed or modified on disk.
+
+## Match your crash report / 根据崩溃日志启用修复
+
+Do not enable fixes just because the same DLL appears in a crash. Find the **faulting module + relative offset (RVA)** and exception code in an existing crash report (for example, an LDB exception report or debugger output). A recurring matching signature on a supported game build is a stronger indication than the gameplay symptom alone. The plugin does not automatically select a fix.
+
+以下为已记录的崩溃特征及对应设置。优先匹配重复出现的故障模块、相对偏移和异常码，再参考游戏内表现。仅 DLL 名称相同不足以判定为同一种崩溃。
+
+| Recorded crash signature / 已知崩溃特征 | Typical symptom / 现象 | Set to 1 in the INI / 对应设置 |
+| --- | --- | --- |
+| `server.dll+0x4D1986`, read address `0x8` | Bone-cache resource release failure / 骨骼缓存释放异常，可能出现在闲置或资源释放时 | `[BoneCacheGuard] Enabled` |
+| `vphysics.dll+0x10EEDF`; supporting stack offsets `+0x10F805`, `+0xE9F78`, `+0x96181` | Physics failure in the weapon swap/drop chain / 武器切换或丢弃相关物理异常 | `[WeaponHull] HullGuard`; also consider `TransformGuard` for the matching weapon transform chain |
+| `studiorender.dll+0x6E9F7`, exception `0xC00000FD`; supporting return `+0x6B03D` | Decal generation stack overflow, observed with a high-vertex model / 高面数模型贴花栈溢出 | `[Decal] Enabled` and `ActiveFix` |
+| `studiorender.dll+0x1415`, exception `0xC0000005`, read address `0x0` | Multibone decal cache fault during rendering / 人物贴花绘制缓存异常 | `[Decal] Enabled` and `RenderFix` |
+| Repeated crash during model loading with an unknown signature / 模型加载时反复崩溃但原因不明 | Need further evidence / 需要诊断 | `[StudioModel] Enabled` (diagnostics only / 仅诊断) |
+
+- For the recorded physics signature, the two guards address different stages of the same investigated crash chain. The causal relationship is not fully proven. HullGuard only protects the specific empty-list case; neither guard fixes arbitrary physics crashes.
+- For Decal, the master switch and the selected subfeature must both be enabled. If both recorded crash types occur, both fixes may be selected. `RenderAudit` is optional and not required to enable RenderFix.
+- For StudioModel diagnostics, disable the corresponding LDB StudioModel diagnostics first if present. This does not repair model loading failures.
+- Offsets refer to the original investigated x86 binary builds, not absolute addresses, and may change after game updates. Do not assume a nearby or different offset is equivalent. If no signature matches, leave the fixes off and report the complete crash information.
+- Fully restart the game after each change. Recheck the CAF log for installation status and actual hits; an installed module alone is not proof of crash prevention. Test locally/offline and compare recurrence of the same signature under comparable conditions.
+
+Research evidence: [bone cache and physics crash records](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/91dbafd7a5a1f2e0e72aa9d8b62ffe4c53654319/README.md), [Decal stack-overflow report](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/3a829cf029fe81afd77455e7685e06c2a4b65f36/docs/DECAL-STACK-HEAP-RESEARCH.md), [Decal render incident](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/3a829cf029fe81afd77455e7685e06c2a4b65f36/docs/incidents/2026-12-07-studiorender-null-after-decal-heap.md).
 
 ## Validation status and limitations
 
@@ -29,13 +51,13 @@ The modules are independently configurable. The shared framework provides startu
 - Some modules protect a specific failure path without resolving its underlying cause.
 - Unknown game builds or detected conflicts may prevent installation. Internal conflict tracking cannot establish compatibility with all third-party plugins.
 - A partially installed Decal module can remain active until the process exits. A rejected module is not necessarily completely inactive.
-- Decal remains opt-in for the initial public release because visual equivalence, performance and long-term compatibility have not been fully established. No claim is made that all crashes are fixed.
+- Decal, like every other module, is opt-in. Full visual equivalence, performance and long-term compatibility have not been established. No claim is made that all crashes are fixed.
 
 ## Local/offline testing and support
 
-Use the packaged DLL and INI together with a supported L4N installation in a fresh local/offline game process. Keep the supplied default settings unless investigating a specific issue. If the INI is missing, the built-in fallback enables BoneCacheGuard only; WeaponTeleport, IVPHullGuard, StudioModel and Decal default to off. If the log file cannot be opened, startup reports this through debugger output.
+Use the packaged DLL and INI together with a supported L4N installation in a fresh local/offline game process. Keep the supplied default settings unless investigating a specific issue. If the INI is missing, all features remain off. If the log file cannot be opened, startup reports this through debugger output.
 
-The release candidate retains the existing packaged configuration. To remove the plugin, completely exit the game and remove its DLL and INI. Review the individual module status and relevant diagnostic entries in the unified log; an active module indicates successful installation, not proof that a crash was prevented. Configuration changes require a full game restart. Runtime unloading and hot replacement are unsupported.
+The packaged configuration intentionally enables no features. To remove the plugin, completely exit the game and remove its DLL and INI. Review the individual module status and relevant diagnostic entries in the unified log; an active module indicates successful installation, not proof that a crash was prevented. Configuration changes require a full game restart. Runtime unloading and hot replacement are unsupported.
 
 When reporting a problem, include the plugin version, relevant configuration, game build, other loaded plugins, a description of the behavior, and the relevant log or crash report. Keep diagnostic modules disabled unless investigating a specific problem.
 
