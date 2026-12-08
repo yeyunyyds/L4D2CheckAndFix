@@ -59,3 +59,20 @@ This establishes a **specific fail-open handoff**, not which upstream condition 
 5. Validate a candidate fix with exact binary preflight, explicit reject-on-version/conflict semantics, and a targeted synthetic invalid-cache scenario before any gameplay exposure; no broad instrumentation or repeated full builds.
 
 **Decision:** prioritize cache state *validity and render preconditions*, not allocation size, blanket null-pointer suppression or global decal disable. This report adds no runtime changes.
+
+## 2026-12-08: reproducible offline handoff verifier and repair boundary
+
+Added [`tools/verify_decal_cache_handoff.py`](../../tools/verify_decal_cache_handoff.py) and [`tools/test_decal_cache_handoff.py`](../../tools/test_decal_cache_handoff.py). This checker reads an unmodified **file**; it neither loads the DLL nor opens the game's process. It parses PE32 .text through actual section headers, requires one of the two known SHA256 fingerprints for its normal acceptance result, and verifies ten exact instruction anchors across body/model/mesh bounds checks, the null-world-cache branch, the unconditional SetupComputation call and the later CreateWorldVertex call. It explicitly returns `runtime_patch_authorized=false` even on a passing file. It is NOT an installation preflight or a live-code verification substitute.
+
+Command (optional, Python 3.8+): `python tools/verify_decal_cache_handoff.py PATH_TO_STUDIORENDER_DLL`. Both supplied DLL snapshots pass the offline fingerprint/anchor check. Synthetic tests cover the complete anchor set, fail-closed mutations, unknown identity, invalid PE/architecture and truncated .text. Local tests passed. The existing research CI Python test gate now discovers both evidence and handoff tests; no additional executable build job was added, and commits carry `[skip ci]` to avoid another all-target build for this research-only change.
+
+### Why the tempting tiny patch is not ready
+
+The exact decoder reaches `RVA 0x5052 mov eax,[esi+0x3835CC]`, `+0x5058 test eax,eax`, `+0x505A je +0x50AD`. The cache-miss path at `+0x50B5` calls `SetupComputation (+0x13F0)` and unconditionally calls `CreateWorldVertex (+0x1170)` at `+0x50C0`. Therefore an early return from SetupComputation leaves its caller in an invalid state. Replacing the cache-miss branch with an early return from DrawMultiBoneDecals is also unproven safe: the parent mesh builder has already begun and earlier vertices of the same material may have been emitted.
+
+The two viable candidate boundaries are:
+
+- **Pre-builder material validation (preferred first for safety):** before `CMeshBuilder::Begin`, check each persisted DecalVertex tuple against actual current studiohdr bodypart/model/mesh/vertex limits *and* current cache dictionary existence. If any tuple is not safe, skip drawing **only that affected material**, preserving the rest of the model. Needs accurate DecalMaterial_t/vertex list ABI and a safe interception point; complexity and O(decal-vertex-count) traversal must be measured. Do not allocate missing cache vectors based on untrusted indices.
+- **Per-vertex direct-transform fallback (future optimization):** on a null cache route, use the original engine's skin/rotation logic to emit the uncached decal vertex and still advance exactly one builder vertex. This could retain more visuals and avoid whole-material scans, but only after verifying all vertex, bone, matrix, builder and x86 call contracts. No instruction rewrite or clone has been implemented.
+
+A debug-path-only `drawEntities=2/3` suppression is narrower but does not address invalid saved DecalVertex indices under normal rendering. Do not confuse a candidate fallback with established crash cause. Because `m_Body` and the actual decal vertex record were not captured, neither candidate is yet qualified for live installation. A future runtime prototype must have independent default-off enablement, the same strict module/entry identity checks as the heap fix, and exactly scoped failure metrics. No heap policy changes, released DLLs or CheckAndFix main merge in this step.
