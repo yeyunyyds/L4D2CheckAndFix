@@ -294,7 +294,7 @@ void run_checks() noexcept {
 #endif
 }
 DWORD WINAPI worker(void*) noexcept {
-    log("decal_preflight event=worker_begin version=0.6.0-render-guard-experimental");
+    log("decal_preflight event=worker_begin version=0.6.1-render-path-evidence");
     run_checks();
     return 0;
 }
@@ -336,7 +336,7 @@ void observe_module(HMODULE module) noexcept {
 void preflight() noexcept {
     if(InterlockedExchange(&launched,1)) return;
     char line[250]{};
-    sprintf_s(line,"decal_preflight event=game_launch version=0.6.0-render-guard-experimental module_callback_seen=%ld tick=%llu",
+    sprintf_s(line,"decal_preflight event=game_launch version=0.6.1-render-path-evidence module_callback_seen=%ld tick=%llu",
         InterlockedCompareExchange(&observed,0,0),static_cast<unsigned long long>(GetTickCount64()));
     log(line);
     if(!GetModuleHandleW(L"studiorender.dll")){
