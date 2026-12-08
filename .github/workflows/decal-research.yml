@@ -10,6 +10,12 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Offline evidence parser tests
+        shell: pwsh
+        run: python -m unittest discover -s tools -p test_decal_evidence.py
       - name: Build and run research-only tests
         shell: cmd
         run: |
@@ -70,9 +76,11 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build/package/bin/neko/plugins | Out-Null
           Copy-Item build/L4D2DecalResearch.dll,config/L4D2DecalResearch.ini build/package/bin/neko/plugins/
-          Copy-Item docs/DECAL-PREFLIGHT.md build/package/
+          Copy-Item docs/DECAL-PREFLIGHT.md,docs/DECAL-EVIDENCE-052.md build/package/
+          New-Item -ItemType Directory -Force build/package/tools | Out-Null
+          Copy-Item tools/decal_evidence.py build/package/tools/
       - uses: actions/upload-artifact@v4
         with:
-          name: L4D2DecalResearch-v0.5.1-telemetry-rc-x86
+          name: L4D2DecalResearch-v0.5.2-evidence-kit-x86
           path: build/package/
           if-no-files-found: error

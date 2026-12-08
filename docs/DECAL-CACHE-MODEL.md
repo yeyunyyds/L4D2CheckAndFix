@@ -10,8 +10,8 @@ The reference implementation uses ordered maps for clarity and deterministic beh
 
 ## Verification
 
-Synthetic test declares an extent of 200,000, stores only three values across two meshes, and checks duplicate writes, descriptor mismatch, missing descriptors, budget exhaustion, index validation, key separation and session reset. The exact independent prototype and test passed a local GCC C++17 run with warnings-as-errors and address/undefined-behavior sanitizers. The Windows x86 research workflow additionally builds and executes this test; its result is tracked separately. Allocator-failure handling is present, but real allocation failure has not been injected.
+Synthetic test declares an extent of 200,000, stores only three values across two meshes, and checks duplicate writes, descriptor mismatch, missing descriptors, budget exhaustion, index validation, key separation and session reset. The Windows x86 research workflow passed at commit 199a804 (run 47970862810). The earlier local GCC sanitizer claim is withdrawn because no verifiable execution record is available. Allocator-failure handling is present, but real allocation failure has not been injected.
 
 ## Decision
 
-The model is an executable specification of cache ownership and logical range versus actual occupancy, not a candidate to deploy. Before selecting dense, sparse or hybrid storage, gather representative occupancy and lifecycle evidence using local supported diagnostics and crash reports. No new runtime hooks, release, or merge in this change. No new installation or gameplay test required for this commit.
+Status: suspended; not an active development direction. The model is an executable specification of cache ownership and logical range versus actual occupancy, not a candidate to deploy. Before selecting dense, sparse or hybrid storage, gather representative occupancy and lifecycle evidence using local supported diagnostics and crash reports. No new runtime hooks, release, or merge in this change. No new installation or gameplay test required for this commit.
