@@ -23,6 +23,7 @@ BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     enabled=GetPrivateProfileIntW(L"DecalResearch",L"Enabled",0,path)==1;
     if(!enabled) return TRUE;
     caf_decal::set_active(GetPrivateProfileIntW(L"DecalResearch",L"ActiveFix",0,path)==1);
+    caf_decal::set_render_audit(GetPrivateProfileIntW(L"DecalResearch",L"RenderAudit",0,path)==1);
     if(wcscpy_s(slash+1,cap,L"L4D2DecalResearch.log")) return TRUE;
     HANDLE h=CreateFileW(path,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
     caf_studio::setLogFile(h);
