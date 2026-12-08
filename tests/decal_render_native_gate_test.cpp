@@ -101,5 +101,8 @@ int main() {
         reinterpret_cast<const void*>(1))==0);
     assert(!native_material_preflight(renderer.data(),material.data(),
         reinterpret_cast<const void*>(1)).valid());
+    // One-time categories must capture native, invalid input, missing
+    // dictionary, index capacity and access-violation fallback.
+    assert((render_route_seen_bits() & 0x1f)==0x1f);
     std::puts("Native Decal material+cache preflight: exact x86 offset and overflow cases passed");
 }
