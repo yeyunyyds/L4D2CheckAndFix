@@ -2,7 +2,7 @@
 
 An L4N x86 plugin for Left 4 Dead 2 that provides targeted engine stability fixes and optional crash diagnostics in a single DLL. Its goal is to prevent specific known crashes while preserving normal game behavior wherever possible.
 
-**Release candidate:** the current unified framework is undergoing final local/offline validation. See [architecture](docs/architecture.md) and [Decal integration notes](docs/DECAL-V061-FRAMEWORK-INTEGRATION.md).
+**Release candidate:** the current unified framework is undergoing final local/offline validation. See [architecture](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/experimental/framework-v2/docs/architecture.md) and [Decal integration notes](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/experimental/framework-v2/docs/DECAL-V061-FRAMEWORK-INTEGRATION.md).
 
 ## VAC and online use / VAC 与联机使用声明
 
@@ -32,6 +32,8 @@ The modules are independently configurable. The shared framework provides startu
 - Decal remains opt-in pending further visual and performance regression testing. No claim is made that all crashes are fixed.
 
 ## Local/offline testing and support
+
+Use the packaged DLL and INI together with a supported L4N installation in a fresh local/offline game process. Keep the supplied default settings unless investigating a specific issue. If the INI is missing, the built-in fallback enables BoneCacheGuard only; WeaponTeleport, IVPHullGuard, StudioModel and Decal default to off. If the log file cannot be opened, startup reports this through debugger output.
 
 The candidate retains the existing packaged configuration. Review the individual module status and relevant diagnostic entries in the unified log; an active module indicates successful installation, not proof that a crash was prevented. Configuration changes require a full game restart. Runtime unloading and hot replacement are unsupported.
 
