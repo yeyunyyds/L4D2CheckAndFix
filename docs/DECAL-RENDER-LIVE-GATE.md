@@ -168,3 +168,46 @@ This tests the entire **synthetic Hook → wrapper → validator → clone**
 call chain, but does not exercise actual graphics, mesh buffers, hardware
 model data, injected third-party hooks, or L4D2 itself. The resulting DLL is
 only a default-off `research/decal-stack-heap` experimental candidate.
+
+## First v0.6.0 game-start evidence and v0.6.1 follow-up
+
+Two uploaded logs were inspected in full on the Decal research conversation:
+`L4D2DecalResearch(10).log` and `L4D2CheckAndFix(8).log`. Most lines in the
+former are **historical** sessions spanning v0.3–v0.5.1. Isolating the
+2026-12-08 04:07:39–04:07:41 UTC process (PID 4092) shows:
+- exact studio SHA256 `a7efe8304d0e0bb5cfa87193d234670ea59ead1323d43a10da60b2fbd6f65d14`;
+- `decal_scope status=verified`, 3 accepted unrelated detours/13 bytes;
+- `decal_render_scope status=verified`;
+- `decal_fix status=installed ... entry=0x83e0 retain_clone=1`;
+- `decal_render status=installed ... entry=0x4fa0 retain_clone=1`.
+CAF concurrently reports BoneCacheGuard, WeaponTeleport and IVPHullGuard
+active. **This proves entry installation only.** The uploaded v0.6.0 log
+ends immediately after install and contains no game-render cache hits,
+fallbacks, per-material rejection events, sustained gameplay, or crash proof.
+
+v0.6.1 adds strictly bounded observations without new Hooks, new rendering
+logic, hot-path logging, or a change to default-off flags:
+- `decal_render event=rendered`: first material draw, first new
+  route-category observation, and every 1024 material calls;
+- `decal_render event=material_rejected`: at most the first 3 invalid
+  material preflights (numeric reason and examined vertex count);
+- `decal_render ... routes=0x...` is a cumulative first-observed **bitmask**,
+  not a rate or event count. Bit 0 = original cache used; bit 1 = invalid
+  mesh/indices or inconsistent cursor; bit 2 = missing cache dictionary;
+  bit 3 = 16-bit reservation/world-index capacity fallback; bit 4 =
+  SEH-protected pointer fault during Guard.
+The Guard makes at most one atomic flag update for each bit, and performs
+no logging, allocation or per-vertex counter increments. The material
+wrapper logs summaries only after the native rendering call returns.
+The existing v0.5.1 AddDecal allocation telemetry is unaffected.
+
+**Evaluation criterion:** `decal_render status=installed` alone means the
+Hook is installed, not verified through gameplay. The first
+`decal_render event=rendered` demonstrates at least one valid material
+was processed through the new entry wrapper. A `routes` value containing
+`0x8` indicates a capacity-fallback path was actually *selected*, but
+does not independently prove the user's crash was cured. A value containing
+`0x4` indicates a missing cache dictionary was observed. A failure in
+other submodules should not be blamed on this candidate without a matching
+dump. It remains an experimental local -insecure build; VAC compatibility
+is not established.
