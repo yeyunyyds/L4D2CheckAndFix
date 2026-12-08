@@ -17,7 +17,7 @@ Module decal{"Decal",static_cast<LONG>(caf_core::State::waiting)};
 INIT_ONCE once=INIT_ONCE_STATIC_INIT;
 BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     caf_core::initialize();
-    const bool b=caf_core::setting(L"BoneCacheGuard",L"Enabled",true);
+    const bool b=caf_core::setting(L"BoneCacheGuard",L"Enabled",false);
     const bool a=caf_core::setting(L"WeaponHull",L"TransformGuard",false);
     const bool h=caf_core::setting(L"WeaponHull",L"HullGuard",false);
     const bool s=caf_core::setting(L"StudioModel",L"Enabled",false);
@@ -28,9 +28,9 @@ BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     if(!s)caf_core::disable(studio);
     if(!d)caf_core::disable(decal);
     if(d) {
-        const bool add=caf_core::setting(L"Decal",L"ActiveFix",true);
-        const bool render=caf_core::setting(L"Decal",L"RenderFix",true);
-        const bool audit=caf_core::setting(L"Decal",L"RenderAudit",true);
+        const bool add=caf_core::setting(L"Decal",L"ActiveFix",false);
+        const bool render=caf_core::setting(L"Decal",L"RenderFix",false);
+        const bool audit=caf_core::setting(L"Decal",L"RenderAudit",false);
         caf_decal::configure(&decal,add,render,audit);
     }
     weapon_hull::configure(a,h,caf_core::log);
