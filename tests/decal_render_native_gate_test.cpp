@@ -8,6 +8,7 @@
 #include <limits>
 #include <vector>
 using namespace caf_decal;
+namespace caf_studio { void logDiagnostic(const char*,bool) noexcept {} }
 static_assert(sizeof(void*)==4,"Native ABI test requires x86");
 // A fake x86 __thiscall target: self in ECX, three stack args, ret 12.
 __declspec(naked) bool __cdecl synthetic_draw_true() {
