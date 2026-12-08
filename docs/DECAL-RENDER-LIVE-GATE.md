@@ -109,3 +109,45 @@ DLL is loaded and no live engine memory is modified.
 This remains a *code-generation component*, not a live installer. The
 new test is integrated into the **existing** Windows native job, with no
 new matrix or parallel build.
+
+## New independently switchable runtime candidate (v0.6.0, Windows CI required)
+
+The branch now contains a **default-off** candidate under the standalone
+`L4D2DecalResearch` L4N plugin:
+
+- `Enabled=0` (default): all research startup work disabled.
+- `Enabled=1, RenderAudit=1, RenderFix=0, ActiveFix=0`: perform the old
+  exact-build preflight plus a **read-only** full render-function and five
+  32-byte direct-callee comparisons. Log
+  `decal_render_scope status=verified|rejected`; do not install any Hook.
+- `Enabled=1, RenderFix=1`: **experimental** exact-build render fix attempt.
+  This implies the strict render-scope check irrespective of `RenderAudit`.
+  It initializes a private RX copy, publishes its pointer first, then uses
+  the existing startup-only thread quiescence/8-byte CAS installer mechanism
+  for entry RVA `0x4FA0`. If preflight, clone construction, RX conversion,
+  quiescence or entry comparison fails, no render entry patch is installed;
+  a clone pointer remains pinned if an uncertain post-commit rollback could
+  have exposed it to another thread. Log `decal_render status=...`.
+- `ActiveFix=1` independently enables the v0.5.1 AddDecal heap migration
+  at `0x83E0`; `RenderFix` does *not* implicitly enable that fix.
+
+These two entry installations are **independent**, not an atomic two-entry
+transaction. If one succeeds and the other fails, the successful one remains
+active until process exit. The entire plugin and `studiorender.dll` are
+pinned when an active patch may be installed; the tested rollback rules keep
+private clones alive on a possibly exposed wrapper path. Unknown module SHA,
+live-code differences, active third-party entry patches or thread-quiescence
+failure fail closed. The old v0.5.1 runtime remains unchanged when
+`RenderFix=0`.
+
+The [native render entry test](../tests/decal_render_entry_native.cpp)
+uses an isolated test-only x86 page and validates full-function comparison,
+8-byte atomic entry replacement, pointer publication, page protection and
+thread resume. This is synthetic. **Actual game play, patch interoperation,
+VAC behavior and reliability of this candidate have NOT been established.**
+No changes to CheckAndFix `main`, LDB, Visual or LDGF.
+
+**Release gate:** run updated MSVC x86 CI, inspect native integration test
+results and the built standalone DLL first. Only if all pass is the artifact
+eligible for a strictly local `-insecure` opt-in test. Do not describe this
+as a released or complete repair without gameplay evidence.
