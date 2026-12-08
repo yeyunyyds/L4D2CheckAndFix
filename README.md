@@ -1,42 +1,41 @@
-# L4D2CheckAndFix — v0.6.1 framework-v2 Decal integrated
+# L4D2CheckAndFix
 
-Single L4N x86 DLL with independent stability guards, intended for **local/offline tests only**. The architecture specification is in [docs/architecture.md](docs/architecture.md).
+An L4N x86 plugin for Left 4 Dead 2 that provides targeted engine stability fixes and optional crash diagnostics in a single DLL. Its goal is to prevent specific known crashes while preserving normal game behavior wherever possible.
 
-This branch migrates the previously tested code paths **without changing original game RVA, byte signatures, or native guard behavior**:
-- BoneCacheGuard: server bone-cache null-store guard, enabled by default
-- WeaponTeleport: A, invalid transform fallback before weapon Teleport
-- IVPHullGuard: B empty-list guard plus C read-only diagnostics
-- StudioModel: optional StudioRender LoadModel fault diagnostics, off by default
-- Decal: opt-in AddDecal stack/heap scratch migration **and** DrawMultiBoneDecals RenderFix/cache route guard from v0.6.1, disabled by default
+**Release candidate:** the current unified framework is undergoing final local/offline validation. See [architecture](docs/architecture.md) and [Decal integration notes](docs/DECAL-V061-FRAMEWORK-INTEGRATION.md).
 
-Decal is compiled into the same DLL and shares the framework registry, logger, conflict claims and one-shot lifecycle. It remains **off by default** pending integrated-build validation. The separate v0.6.1 research build has real high-poly evidence, including 174,593-vertex heap allocations and a RenderFix on/off comparison that prevented a reproducible DrawMultiBoneDecals crash. A single module can be rejected without disabling the others. Hook ownership only detects overlapping CheckAndFix reservations: it does **not** detect arbitrary third-party hooks. Exact disk SHA256 and live-code checks remain mandatory. StudioModel retains its full relocated .text verification; Decal uses precise function/callee-entry verification and accepts only bounded external entry detours.
+## VAC and online use / VAC 与联机使用声明
 
-The plugin now uses a static module registry, once-only install states, shared SHA256 cache for server/vphysics, a byte-range ownership register, and one log writer. Existing StudioModel TLS/SEH, IVP exception observation and verified machine code are retained. This is a framework migration, **not** proof of a native crash fix.
+> To the maintainer's knowledge, no VAC ban cases attributable to L4D2CheckAndFix have been reported to date. However, this does not establish VAC safety. The plugin modifies game behavior at runtime, is not endorsed or certified by Valve, and makes no guarantee against VAC detection or bans. It is intended for local/offline use; use on VAC-secured servers is not recommended.
 
-## Install and tests
+> 据维护者目前所知，尚未收到可归因于 L4D2CheckAndFix 的 VAC 封禁案例报告。但这不代表本插件已被证实为 VAC 安全。本插件涉及游戏运行时行为修改，未经 Valve 官方认证，不保证不会触发 VAC 检测或封禁。本插件面向本地及离线使用，不建议在 VAC 安全服务器上使用。
 
-Use the GitHub Actions artifact for this branch and unpack into the L4D2 root so `L4D2CheckAndFix.dll` and `L4D2CheckAndFix.ini` are adjacent in `bin/neko/plugins/`. Start a fresh game process. Check `L4D2CheckAndFix.log` for distinct `module=... status=active` results and for actual `hit` records. A module may be waiting for its target DLL load event; server/vphysics guard installation never falls back to late patching. Normal play, BOT weapon switches, dropped weapons, altered models, and reload stability still require live verification.
+## Features
 
-Example experimental config:
+| Module | Purpose | Default with packaged INI |
+| --- | --- | --- |
+| BoneCacheGuard | Protect against a known bone-cache release failure | Enabled |
+| WeaponTeleport | Guard against invalid weapon physics transforms | Enabled |
+| IVPHullGuard | Guard against a specific empty physics hull-list condition; bounded diagnostics | Enabled |
+| StudioModel | Optional model-load fault diagnostics | Disabled |
+| Decal | High-poly decal scratch-memory and rendering stability fixes | Disabled |
 
-```ini
-[BoneCacheGuard]
-Enabled=1
-[StudioModel]
-Enabled=0
-[WeaponHull]
-TransformGuard=1
-HullGuard=1
-[Decal]
-Enabled=0
-ActiveFix=1
-RenderFix=1
-RenderAudit=1
-```
+The modules are independently configurable. The shared framework provides startup configuration, module status reporting, build identity checks, internal conflict tracking and a unified log. No original game DLL is distributed or modified on disk.
 
-Decal creates no second plugin DLL or separate INI. If enabled, inspect **both** `decal_fix status=...` and `decal_render status=...` in the unified `L4D2CheckAndFix.log`; `module=Decal status=active` requires both enabled subfeatures to install. Each hook claims its own eight-byte window. A rejected later hook can leave a previously installed hook active until exit. Do not simultaneously load `L4D2DecalResearch.dll`. In-game validation of this **integrated build** is still required. Test offline/-insecure and completely restart the process for flag changes. No VAC safety guarantee is made.
+## Validation status and limitations
 
-StudioModel diagnostics still log model load begin/end synchronously when enabled; leave off unless investigating the renderer. LDB `client.studioModelDiagnostics` must be disabled before using the CAF StudioModel module. Avoid hot-reloading the plugin. The CLI or VAC configuration is outside this plugin; **no VAC safety guarantee** is made.
+- The unified Windows x86 build has passed CI.
+- Integrated Decal runtime logs demonstrate large-model heap allocations and render-path activity, including the 174,593-vertex workload. These observations do not establish complete crash prevention, visual correctness or long-term stability.
+- Some modules protect a specific failure path without resolving its underlying cause.
+- Unknown game builds or detected conflicts may prevent installation. Internal conflict tracking cannot establish compatibility with all third-party plugins.
+- A partially installed Decal module can remain active until the process exits. A rejected module is not necessarily completely inactive.
+- Decal remains opt-in pending further visual and performance regression testing. No claim is made that all crashes are fixed.
+
+## Local/offline testing and support
+
+The candidate retains the existing packaged configuration. Review the individual module status and relevant diagnostic entries in the unified log; an active module indicates successful installation, not proof that a crash was prevented. Configuration changes require a full game restart. Runtime unloading and hot replacement are unsupported.
+
+When reporting a problem, include the plugin version, relevant configuration, game build, other loaded plugins, a description of the behavior, and the relevant log or crash report. Keep diagnostic modules disabled unless investigating a specific problem.
 
 ## Legacy v0.3.x research / baseline
 
