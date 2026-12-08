@@ -21,7 +21,13 @@ int main() {
         const auto d=choose_decal_vertex_route(f);
         assert(d.route==route && d.reason==reason);
     };
+    // Four largest distinct bodypart mesh groups from original EKU Zoey:
+    // 19495+18418+15743+13700=67356. If all four cache in one draw,
+    // the fourth would exceed 65536 even though each mesh individually fits.
     check(facts(0,19495,19494),V::cached,R::cache_safe);
+    check(facts(19495,18418,18417),V::cached,R::cache_safe);
+    check(facts(37913,15743,15742),V::cached,R::cache_safe);
+    check(facts(53656,13700,11881),V::uncached,R::index_capacity);
     check(facts(53894,18418),V::uncached,R::index_capacity);
     check(facts(0,65535,0),V::cached,R::cache_safe);
     check(facts(0,65536,0),V::uncached,R::index_capacity);
