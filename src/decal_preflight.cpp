@@ -2,6 +2,7 @@
 #include "decal_clone.hpp"
 #include "decal_diff.hpp"
 #include "decal_scope.hpp"
+#include "decal_render_scope.hpp"
 #include "decal_entry.hpp"
 #include "decal_scratch.hpp"
 #include "studio_log.hpp"
@@ -54,7 +55,7 @@ bool load_file(HMODULE module,Buffer& raw,DWORD size) noexcept {
         && ReadFile(file.h,raw.p,size,&got,nullptr) && got==size;
 }
 void log(const char* s) noexcept {caf_studio::logDiagnostic(s,true);}
-volatile LONG observed=0, launched=0, active_mode=0;
+volatile LONG observed=0, launched=0, active_mode=0, render_audit_mode=0;
 void log_l4n() noexcept {
     Module mod(L"left4neko.dll");
     if(!mod.h){log("decal_preflight l4n=missing");return;}
@@ -165,6 +166,16 @@ bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noe
             report.near_target_bytes,scope.detours,scope.ok?"scoped_accept":"reject");
         log(line);
     }
+    if(InterlockedCompareExchange(&render_audit_mode,0,0)) {
+        const auto render=audit_render_scope(expected.p,liveText.p,
+            text->VirtualAddress,text->SizeOfRawData,
+            static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(mod)));
+        char line[224]{};
+        sprintf_s(line,
+            "decal_render_scope status=%s reason=%s failure_rva=0x%lx read_only=1",
+            render.verified?"verified":"rejected",render.reason,render.failure_rva);
+        log(line);
+    }
     if(!scope.ok){
         log("decal_preflight status=live_code_rejected scoped_audit=failed");
         return false;
@@ -262,6 +273,9 @@ void schedule_if_ready() noexcept {
 }
 }
 void set_active(bool active) noexcept {InterlockedExchange(&active_mode,active?1:0);}
+void set_render_audit(bool active) noexcept {
+    InterlockedExchange(&render_audit_mode,active?1:0);
+}
 void observe_module(HMODULE module) noexcept {
     if(!module || module!=GetModuleHandleW(L"studiorender.dll")) return;
     if(!InterlockedExchange(&observed,1)){
