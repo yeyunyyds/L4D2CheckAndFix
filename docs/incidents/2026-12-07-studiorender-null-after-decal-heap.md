@@ -31,6 +31,8 @@ Same file lines 1296–1326: desktop `CStudioRender::AddDecal` originally alloca
 
 Read ProjectDecalsOntoMeshes, lines 1060–1201: it stores projected result data into `build.m_pVertexBuffer`. Then `AddDecalToMesh` lines 689–735 reads the transient buffer; `AddVertexToDecal` lines 447–483 **copies** attributes into persistent `m_pDecalMaterial->m_Vertices`. This visible path does not appear to deliberately store the temporary buffer's raw pointer beyond `AddDecal`. That weakens a simple 'expected pointer stays alive after return' theory, **but does not exclude a write out of bounds or a hidden pointer retention path**.
 
+**Additional unvalidated index trust boundary:** In `ProjectDecalsOntoMeshes` lines 1130–1176, `nMeshIndex = pGroup->m_pGroupIndexToMeshIndex[v]` is used to address `meshBitVec` and `pVertexInfo[nMeshIndex]` without an adjacent explicit `0 <= nMeshIndex < pMesh->numvertices` bounds check. An internally inconsistent model VTX/VVD/meshgroup mapping could therefore affect projected scratch-buffer bounds. This is a **source-visible trust boundary**, **not evidence** that the involved model had an invalid mapping. Any proposed guard must be based on audited actual mesh sizes, not a blind exception suppression.
+
 **Concrete pre-existing fragility:** `ProjectDecalsOntoMeshes` returns `false` when a model has neither normal nor thin vertex data lines 1100–1109. `AddDecal` calls it line 1326 **without testing its boolean return**, then continues with decal generation. If a model in fact hits that false path with nonzero vertices, uninitialized/partially initialized temporary vertex entries can be consumed. This deserves follow-up but is **not proven** to be the present fault.
 
 ## 3. Source-level path B: subsequent model render / shared state
