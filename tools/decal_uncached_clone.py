@@ -19,7 +19,7 @@ BODY_SHA256 = "da88f859bd737da2ea6d55916eb692a75344169e48014faffdedc190e957800c"
 # The original instructions at 0x50AD..0x50B9 are replaced with a jump.
 SITE = 0x50AD
 RESUME = 0x50C5
-PROLOGUE_STACK_IMMEDIATE = 0x4FA5  # sub esp, 0x10 -> sub esp, 0x30
+PROLOGUE_STACK_IMMEDIATE = 0x4FA5  # sub esp, 0x10 -> sub esp, 0x40
 # Original external calls that remain in the clone.
 CALLS = {0x504D: 0x40B0, 0x50C0: 0x1170,
          0x50D7: 0x2520, 0x50F8: 0x25F0}
@@ -66,12 +66,12 @@ def clone_plan(body, module_va, clone_va, guard_va):
     if clone_va > 0xFFFFFFFF-(LENGTH+128) or module_va > 0xFFFFFFFF-ABSOLUTE_RVA:
         raise ValueError("address_overflow")
     b = bytearray(body)
-    b[PROLOGUE_STACK_IMMEDIATE-BEGIN] = 0x30
-    # The 32-byte, non-overlapping slot [ebp-0x30, ebp-0x11] is used for
-    # CachedPosNorm_t-like {vec4 position; vec4 normal}. Existing locals
-    # occupy [ebp-0x10, ebp-0x1]. Existing x86 studio skinning functions
-    # write only 3 floats to each vec4 and the copied original code outputs
-    # exactly one mesh vertex on BOTH routes.
+    b[PROLOGUE_STACK_IMMEDIATE-BEGIN] = 0x40
+    # Reserve 0x30 extra stack bytes (total local frame 0x40). The 16-byte-
+    # aligned 32-byte position+normal slot lies within [ebp-0x40, ebp-0x11],
+    # leaving previous locals [ebp-0x10, ebp-1] untouched. EBP need not be
+    # 16-byte aligned under 32-bit Windows; never assume it is.
+    # The untouched x86 engine transform writes three floats to each vec4.
     struct.pack_into("<I", b, ABSOLUTE_FIXUP-BEGIN, module_va+ABSOLUTE_RVA)
     for site, target in CALLS.items():
         rel32(b, site-BEGIN, 0xE8, clone_va+site-BEGIN, module_va+target)
@@ -100,7 +100,9 @@ def clone_plan(body, module_va, clone_va, guard_va):
     call(module_va+0x1170)
     jmp(clone_va+RESUME-BEGIN)
     direct = len(stub)
-    emit("8d45d0")  # lea eax,[ebp-0x30] 32 bytes scratch pos/normal
+    # lea eax,[ebp-0x40]; add eax,0xf; and eax,-16.
+    # The aligned 32-byte result always fits within 48 reserved bytes.
+    emit("8d45c083c00f83e0f0")
     jmp(clone_va+RESUME-BEGIN)
     if not 0 <= direct-(jz+1) <= 127:
         raise ValueError("direct_branch_too_far")
@@ -132,7 +134,7 @@ def inspect(data, *, module_va=0x10000000, clone_va=0x20000000,
         "prototype_bytes": len(code),
         "guard_runtime_implemented": False,
         "installation_authorized": False,
-        "scratch_slot": "[ebp-0x30, ebp-0x11]",
+        "scratch_slot": "align16([ebp-0x40]) through [ebp-0x11]",
         "cache_miss_dispatch_rva": hex(SITE),
         "join_rva": hex(RESUME),
         "retains_native_transform_rvas": ["0x2520", "0x25F0"],
