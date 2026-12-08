@@ -27,11 +27,22 @@ constexpr std::size_t body_count=0x3835ac;
 constexpr std::size_t tag=0x3835b4;
 constexpr std::size_t vec_bytes=20;
 constexpr std::size_t mesh_record_bytes=8;
+// One-time telemetry only. No log output, allocations or per-vertex atomic
+// increments in the guard's hot path. A category bit is published once.
+volatile LONG seen_path_bits=0;
+inline int record_path(unsigned bit,int result) noexcept {
+    const LONG flag=static_cast<LONG>(1u<<bit);
+    if(!(seen_path_bits&flag)) InterlockedOr(&seen_path_bits,flag);
+    return result;
+}
+}
+long render_route_seen_bits() noexcept {
+    return InterlockedCompareExchange(&seen_path_bits,0,0);
 }
 int __stdcall native_cache_route_guard(const void* renderer,const void* mesh,
                                         const void* packed_vertex) noexcept {
     static_assert(sizeof(void*)==4,"Exact x86 renderer ABI only");
-    if(!renderer || !mesh || !packed_vertex) return 0;
+    if(!renderer || !mesh || !packed_vertex) return record_path(1,0);
     // Never run without successful whole-material preflight from an entry
     // wrapper. Native dereferences are enclosed only to avoid propagating an
     // access violation from an already-damaged cache dictionary.
@@ -47,20 +58,20 @@ int __stdcall native_cache_route_guard(const void* renderer,const void* mesh,
         const auto bodies=load_i32(cache+body_count);
         if(vertices<=0 || vertices>65535 || local_index>=vertices ||
            reserved<0 || worlds<0 || bodies<=0 || bodies>1024 || b>=bodies ||
-           mod==0xffff || mi==0xffff) return 0;
+           mod==0xffff || mi==0xffff) return record_path(1,0);
 
         const auto* const body_data=pointer32(cache+body_vector);
-        if(!body_data) return 0;
+        if(!body_data) return record_path(2,0);
         const auto* const model_vec=body_data+static_cast<std::size_t>(b)*vec_bytes;
         const auto model_count=load_i32(model_vec+12);
-        if(model_count<=0 || model_count>512 || mod>=model_count) return 0;
+        if(model_count<=0 || model_count>512 || mod>=model_count) return record_path(2,0);
         const auto* const model_data=pointer32(model_vec);
-        if(!model_data) return 0;
+        if(!model_data) return record_path(2,0);
         const auto* const mesh_vec=model_data+static_cast<std::size_t>(mod)*vec_bytes;
         const auto mesh_count=load_i32(mesh_vec+12);
-        if(mesh_count<=0 || mesh_count>4096 || mi>=mesh_count) return 0;
+        if(mesh_count<=0 || mesh_count>4096 || mi>=mesh_count) return record_path(2,0);
         const auto* const mesh_data=pointer32(mesh_vec);
-        if(!mesh_data) return 0;
+        if(!mesh_data) return record_path(2,0);
         const auto* const dict=mesh_data+static_cast<std::size_t>(mi)*mesh_record_bytes;
         const auto current=load16(cache+tag);
         const auto dict_tag=load16(dict+4);
@@ -79,9 +90,15 @@ int __stdcall native_cache_route_guard(const void* renderer,const void* mesh,
         f.cached_first_index=load16(dict);
         f.cached_extent=load16(dict+2);
         const auto d=choose_decal_vertex_route(f);
-        return d.route==DecalVertexRoute::cached ? 1 : 0;
+        if(d.route==DecalVertexRoute::cached) return record_path(0,1);
+        if(d.reason==DecalRouteReason::index_capacity ||
+           d.reason==DecalRouteReason::world_vertex_capacity)
+            return record_path(3,0);
+        if(d.reason==DecalRouteReason::dictionary_missing)
+            return record_path(2,0);
+        return record_path(1,0);
     } __except(EXCEPTION_EXECUTE_HANDLER) {
-        return 0;
+        return record_path(4,0);
     }
 }
 }
