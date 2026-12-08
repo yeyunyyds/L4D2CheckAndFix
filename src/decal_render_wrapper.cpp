@@ -5,7 +5,7 @@ namespace {
 PVOID volatile target=nullptr;
 }
 bool __fastcall wrapped_multi_bone_decal(void* self,void*,void* builder,
-                                         void* material,void* studiohdr) noexcept {
+                                         void* material,void* studiohdr) {
     const auto next=reinterpret_cast<DrawMultiBoneClone>(
         InterlockedCompareExchangePointer(&target,nullptr,nullptr));
     if(!next) return false; // never occurs after correctly published entry
