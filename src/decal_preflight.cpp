@@ -245,13 +245,14 @@ void run_checks() noexcept {
         log("decal_preflight status=ready mode=verified_read_only no_entry_patch=1");
         return;
     }
-    log("decal_fix event=install_attempt scope=verified mode=offline_experimental");
+    if(addfix) log("decal_fix event=install_attempt scope=verified mode=offline_experimental");
+    if(renderfix) log("decal_render event=install_attempt strict_scope=verified");
 
     // Pin the verified engine module before publishing any executable pointer.
     HMODULE pinned=nullptr;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
          reinterpret_cast<LPCWSTR>(module.h),&pinned) || pinned!=module.h){
-        log("decal_fix status=rejected reason=module_pin_failed");return;
+        log("decal_preflight status=rejected reason=module_pin_failed");return;
     }
     if(addfix) {
     const auto result=install_entry(reinterpret_cast<unsigned char*>(module.h)+begin_rva,
@@ -293,7 +294,7 @@ void run_checks() noexcept {
 #endif
 }
 DWORD WINAPI worker(void*) noexcept {
-    log("decal_preflight event=worker_begin version=0.5.1");
+    log("decal_preflight event=worker_begin version=0.6.0-render-guard-experimental");
     run_checks();
     return 0;
 }
@@ -335,7 +336,7 @@ void observe_module(HMODULE module) noexcept {
 void preflight() noexcept {
     if(InterlockedExchange(&launched,1)) return;
     char line[250]{};
-    sprintf_s(line,"decal_preflight event=game_launch version=0.5.1 module_callback_seen=%ld tick=%llu",
+    sprintf_s(line,"decal_preflight event=game_launch version=0.6.0-render-guard-experimental module_callback_seen=%ld tick=%llu",
         InterlockedCompareExchange(&observed,0,0),static_cast<unsigned long long>(GetTickCount64()));
     log(line);
     if(!GetModuleHandleW(L"studiorender.dll")){
