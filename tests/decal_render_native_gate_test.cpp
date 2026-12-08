@@ -1,5 +1,6 @@
 #include "decal_material_gate_native.hpp"
 #include "decal_cache_route_native.hpp"
+#include "decal_render_wrapper.hpp"
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -8,6 +9,11 @@
 #include <vector>
 using namespace caf_decal;
 static_assert(sizeof(void*)==4,"Native ABI test requires x86");
+// A fake x86 __thiscall target: self in ECX, three stack args, ret 12.
+__declspec(naked) bool __cdecl synthetic_draw_true() {
+    __asm { mov al, 1 }
+    __asm { ret 12 }
+}
 static void put32(unsigned char* b,unsigned n,std::uint32_t v) {
     std::memcpy(b+n,&v,4);
 }
@@ -76,6 +82,19 @@ int main() {
     assert(!check().valid());
     ptr(renderer.data(),0xa0,pose.data());
     assert(check().valid());
+#ifdef CAF_DECAL_RENDER_WRAPPER_TEST
+    test_set_multi_bone_clone(reinterpret_cast<DrawMultiBoneClone>(
+        &synthetic_draw_true));
+    assert(wrapped_multi_bone_decal(renderer.data(),nullptr,mesh.data(),
+                                   material.data(),studio.data()));
+    put16(node.data(),50,1); // invalid body -> false before clone execution
+    assert(!wrapped_multi_bone_decal(renderer.data(),nullptr,mesh.data(),
+                                    material.data(),studio.data()));
+    put16(node.data(),50,0);
+    test_set_multi_bone_clone(nullptr);
+    assert(!wrapped_multi_bone_decal(renderer.data(),nullptr,mesh.data(),
+                                    material.data(),studio.data()));
+#endif
     // A bad address returns direct-path/invalid rather than propagating AV.
     assert(native_cache_route_guard(renderer.data(),mesh.data(),
         reinterpret_cast<const void*>(1))==0);
