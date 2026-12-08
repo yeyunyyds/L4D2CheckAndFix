@@ -38,6 +38,10 @@ jobs:
           if errorlevel 1 exit /b 1
           build\decal_material_gate_test.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /O2 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\decal_render_native_gate_test.cpp src\decal_material_gate_native.cpp src\decal_cache_route_native.cpp /Fe:build\decal_render_native_gate_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_render_native_gate_test.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /std:c++17 /EHsc /W4 /O2 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\decal_telemetry_native.cpp src\decal_scratch.cpp /Fe:build\decal_telemetry_native.exe
           if errorlevel 1 exit /b 1
           build\decal_telemetry_native.exe
