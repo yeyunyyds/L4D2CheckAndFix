@@ -231,15 +231,15 @@ void run_checks() noexcept {
     }
     const auto result=install_entry(reinterpret_cast<unsigned char*>(module.h)+begin_rva,
          original,reinterpret_cast<Clone>(candidate.p));
-    if(result.result!=InstallResult::rejected) candidate.p=nullptr; // process lifetime
-    sprintf_s(line,"decal_fix status=%s reason=%s threads=%u entry=0x83e0",
+    if(result.retain_clone) candidate.p=nullptr; // clone may have been reached, even during rollback
+    sprintf_s(line,"decal_fix status=%s reason=%s threads=%u retain_clone=%u entry=0x83e0",
         result.result==InstallResult::installed?"installed":
         result.result==InstallResult::installed_warning?"installed_warning":"rejected",
-        result.reason,result.threads);
+        result.reason,result.threads,result.retain_clone?1u:0u);
     log(line);
 }
 DWORD WINAPI worker(void*) noexcept {
-    log("decal_preflight event=worker_begin version=0.5.0");
+    log("decal_preflight event=worker_begin version=0.5.1");
     run_checks();
     return 0;
 }
@@ -275,7 +275,7 @@ void observe_module(HMODULE module) noexcept {
 void preflight() noexcept {
     if(InterlockedExchange(&launched,1)) return;
     char line[250]{};
-    sprintf_s(line,"decal_preflight event=game_launch version=0.5.0 module_callback_seen=%ld tick=%llu",
+    sprintf_s(line,"decal_preflight event=game_launch version=0.5.1 module_callback_seen=%ld tick=%llu",
         InterlockedCompareExchange(&observed,0,0),static_cast<unsigned long long>(GetTickCount64()));
     log(line);
     if(!GetModuleHandleW(L"studiorender.dll")){

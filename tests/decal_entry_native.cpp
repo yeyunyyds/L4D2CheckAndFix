@@ -21,7 +21,7 @@ void __fastcall fake_clone(void* self,void*,std::uint32_t a,std::uint32_t b,
 using Entry=void(__thiscall*)(void*,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned,unsigned);
 DWORD WINAPI idle(void* event){WaitForSingleObject(event,INFINITE);return 0;}
 }
-int main(){
+int main(int argc,char** argv){
     auto* mem=static_cast<unsigned char*>(VirtualAlloc(nullptr,4096,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
     assert(mem);
     Original expected{};
@@ -37,9 +37,21 @@ int main(){
     memcpy(mem,expected.data(),expected.size());DWORD old=0;
     assert(VirtualProtect(mem,4096,PAGE_EXECUTE_READ,&old));
     auto fake=reinterpret_cast<Clone>(&fake_clone);
+    if(argc>1 && strcmp(argv[1],"rollback")==0){
+        test_force_flush_failure_once();
+        const auto rollback=install_entry(mem,expected,fake);
+        assert(rollback.result==InstallResult::rejected);
+        assert(rollback.retain_clone);
+        assert(strcmp(rollback.reason,"flush_failed_rolled_back")==0);
+        assert(test_clone_is_retained());
+        assert(memcmp(mem,expected.data(),expected.size())==0);
+        VirtualFree(mem,0,MEM_RELEASE);
+        std::puts("post-commit flush failure rollback keeps clone reachable passed");
+        return 0;
+    }
     auto bad=expected;bad[100]=1;
     auto reject=install_entry(mem,bad,fake);
-    assert(reject.result==InstallResult::rejected && memcmp(mem,expected.data(),expected.size())==0);
+    assert(reject.result==InstallResult::rejected && !reject.retain_clone && memcmp(mem,expected.data(),expected.size())==0);
     assert(FlushInstructionCache(GetCurrentProcess(),mem,expected.size()));
     HANDLE spin=CreateThread(nullptr,0,reinterpret_cast<LPTHREAD_START_ROUTINE>(mem+128),nullptr,0,nullptr);
     assert(spin);
@@ -55,7 +67,7 @@ int main(){
     HANDLE thread=CreateThread(nullptr,0,idle,event,0,nullptr);
     assert(event&&thread);
     auto good=install_entry(mem,expected,fake);
-    assert(good.result==InstallResult::installed);
+    assert(good.result==InstallResult::installed && good.retain_clone);
     assert(mem[0]==0xe9 && mem[5]==0x90 && mem[6]==expected[6] && mem[7]==expected[7]);
     assert(dest(mem,static_cast<unsigned>(reinterpret_cast<uintptr_t>(mem)))==
         reinterpret_cast<uintptr_t>(test_wrapper()));

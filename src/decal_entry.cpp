@@ -1,5 +1,6 @@
 #include "decal_entry.hpp"
 #include "decal_thread_stability.hpp"
+#include "decal_telemetry.hpp"
 #include "studio_log.hpp"
 #include <tlhelp32.h>
 #include <cstdio>
@@ -7,7 +8,10 @@
 namespace caf_decal {
 namespace {
 PVOID volatile target=nullptr;
-volatile LONG route_hits[3]{}, large_hits=0;
+Telemetry telemetry;
+#ifdef CAF_DECAL_ENTRY_TEST
+volatile LONG injected_flush_failure=0;
+#endif
 constexpr unsigned max_threads=256;
 struct Thread {DWORD id;HANDLE h;bool paused;};
 struct Threads {
@@ -94,18 +98,28 @@ void __fastcall wrapped(void* self,void*,std::uint32_t a,std::uint32_t b,
     const Args args{{a,b,c,d,e,f,g,h,i,j,k}};
     Scratch scratch;
     invoke(clone,self,args,scratch);
-    if(!scratch.used) return;
-    const unsigned route=static_cast<unsigned>(scratch.route);
-    const LONG hit=InterlockedIncrement(&route_hits[route]);
-    // Large allocations have an independent quota; ordinary heap allocations
-    // cannot consume the diagnostic budget for EKU-class models.
-    const LONG large_hit=scratch.bytes>small_bytes?InterlockedIncrement(&large_hits):0;
-    if(hit<=16 || (large_hit>0 && large_hit<=32) || !scratch.cleanup_ok){
+    const auto record=telemetry.observe(scratch);
+    if(!scratch.used && !(record.events&(event_first_bypass|event_periodic))) return;
+    const unsigned significant=event_first_nonzero|event_first_heap|event_first_large|
+                               event_first_skip|event_cleanup_failure|event_peak_tier;
+    if(scratch.used && (record.route_hits<=16 ||
+       (record.large_hits>0 && record.large_hits<=32) ||
+       (record.events&significant)!=0)){
         char line[256]{};
-        sprintf_s(line,"decal_fix event=allocation route=%s vertices=%ld bytes=%lu hit=%ld large_hit=%ld cleanup=%s",
+        sprintf_s(line,"decal_fix event=allocation route=%s vertices=%ld bytes=%lu hit=%lu large_hit=%lu cleanup=%s",
             scratch.route==Route::heap?"heap":scratch.route==Route::native?"native":"skip",
-            static_cast<long>(scratch.count),static_cast<unsigned long>(scratch.bytes),hit,large_hit,
-            scratch.cleanup_ok?"ok":"failed");
+            static_cast<long>(scratch.count),static_cast<unsigned long>(scratch.bytes),
+            record.route_hits,record.large_hits,scratch.cleanup_ok?"ok":"failed");
+        caf_studio::logDiagnostic(line);
+    }
+    if(record.events&(significant|event_periodic|event_first_bypass)){
+        const auto s=telemetry.snapshot();
+        char line[512]{};
+        sprintf_s(line,
+            "decal_fix event=summary calls=%lu completed=%lu bypass=%lu zero=%lu nonzero=%lu native=%lu heap=%lu skip=%lu large=%lu large_heap=%lu peak_vertices=%lu peak_bytes=%lu cleanup_fail=%lu events=0x%X",
+            s.calls,s.completed,s.bypass,s.zero_vertices,s.nonzero,
+            s.native,s.heap,s.skip,s.large,s.large_heap,s.peak_vertices,
+            s.peak_bytes,s.cleanup_failures,record.events);
         caf_studio::logDiagnostic(line);
     }
 }
@@ -136,9 +150,13 @@ InstallReport install_entry(unsigned char* entry,const Original& expected,Clone 
         return {InstallResult::rejected,"invalid_entry",0};
     if(InterlockedCompareExchangePointer(&target,reinterpret_cast<void*>(clone),nullptr))
         return {InstallResult::rejected,"already_published",0};
+    // The clone must outlive any entry rewrite, including a successful
+    // rollback: a concurrently created thread could have transiently entered
+    // the wrapper before the rollback even when existing threads were paused.
+    bool ever_committed=false;
     auto reject=[&](const char* reason,unsigned n) noexcept {
-        InterlockedExchangePointer(&target,nullptr);
-        return InstallReport{InstallResult::rejected,reason,n};
+        if(!ever_committed) InterlockedExchangePointer(&target,nullptr);
+        return InstallReport{InstallResult::rejected,reason,n,ever_committed};
     };
     unsigned char patch[8]{};
     memcpy(patch,expected.data(),8);
@@ -164,8 +182,14 @@ InstallReport install_entry(unsigned char* entry,const Original& expected,Clone 
                 new_word,old_word);
             if(found!=old_word) reason="entry_compare_exchange_failed";
             else {
-                applied=true;reason="installed";
-                if(!FlushInstructionCache(GetCurrentProcess(),entry,8)){
+                applied=true;ever_committed=true;reason="installed";
+                const bool flushed=FlushInstructionCache(GetCurrentProcess(),entry,8)!=FALSE;
+#ifdef CAF_DECAL_ENTRY_TEST
+                const bool visible=flushed && !InterlockedExchange(&injected_flush_failure,0);
+#else
+                const bool visible=flushed;
+#endif
+                if(!visible){
                     // Roll back only if we still own the entry; retain clone
                     // whenever ownership or instruction visibility is uncertain.
                     if(InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(entry),
@@ -198,9 +222,13 @@ InstallReport install_entry(unsigned char* entry,const Original& expected,Clone 
         }
         return reject(reason,n);
     }
-    return {warning?InstallResult::installed_warning:InstallResult::installed,reason,n};
+    return {warning?InstallResult::installed_warning:InstallResult::installed,reason,n,true};
 }
 #ifdef CAF_DECAL_ENTRY_TEST
 void* test_wrapper() noexcept {return reinterpret_cast<void*>(&wrapped);}
+void test_force_flush_failure_once() noexcept {InterlockedExchange(&injected_flush_failure,1);}
+bool test_clone_is_retained() noexcept {
+    return InterlockedCompareExchangePointer(&target,nullptr,nullptr)!=nullptr;
+}
 #endif
 }

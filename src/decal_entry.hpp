@@ -6,7 +6,7 @@ namespace caf_decal {
 // Experimental startup-only patch. Caller must verify the exact engine binary, target function and direct-call entries,
 // retain module references and prepare the executable private clone.
 enum class InstallResult { rejected, installed, installed_warning };
-struct InstallReport { InstallResult result; const char* reason; unsigned threads; };
+struct InstallReport { InstallResult result; const char* reason; unsigned threads; bool retain_clone=false; };
 struct StabilityReport {
     bool stable;
     const char* reason;
@@ -18,5 +18,7 @@ StabilityReport observe_startup_threads() noexcept;
 InstallReport install_entry(unsigned char* entry,const Original& expected,Clone clone) noexcept;
 #ifdef CAF_DECAL_ENTRY_TEST
 void* test_wrapper() noexcept;
+void test_force_flush_failure_once() noexcept;
+bool test_clone_is_retained() noexcept;
 #endif
 }
