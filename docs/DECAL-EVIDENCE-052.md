@@ -27,3 +27,16 @@ A crash dump, if already produced by an approved local diagnostic mechanism, can
 Do not treat timing, missing logs, or the earlier projection count as proof of cache corruption or capacity exhaustion. No new live hooks, binary patch, or engine modifications in this kit. A second session with the observer disabled is a conditional control only if the first session provides useful evidence. Do not change multiple variables at once.
 
 No full-dump collection, live debugger, or gameplay test was performed for this commit. The new parser has synthetic unit tests in CI. The artifact includes the unchanged v0.5.1 DLL and the v0.5.2 offline evidence kit; it is not a new runtime version.
+
+## Archived-log baseline audit (2026-12-08 UTC)
+
+Re-read the previously supplied cumulative `L4D2DecalResearch(9).log` (179 lines; same archive referenced in the incident, not a new gameplay test). Grouped the log by observed launch/process and counted explicit allocation samples, not inferred total calls.
+
+| Runtime | Installed sessions | Explicit native allocation samples | Explicit heap allocation samples | Largest sampled vertex count |
+|---|---:|---:|---:|---:|
+| v0.5.0 | 3 | 15 | 0 | 0 |
+| v0.5.1 | 1 | 16 | 2 | 174593 |
+
+Two v0.5.0 sessions end at installation in this log; the other contains fifteen zero-vertex allocation samples. None provides a positive high-vertex exposure control. The v0.5.1 session has two successful large heap samples, both 2095120 bytes, and a later separate render fault documented in the incident. The final available summary precedes the second heap sample, so its heap count of one must not be mistaken for the final session total. Absence of further log entries is not evidence of successful shutdown or proof of no additional work.
+
+**Decision:** no retrospective evidence supports attributing the new fault to the heap route or clearing it as a cause. The next useful evidence is a fresh v0.5.1 session with unchanged environment and ordinary gameplay; collect its raw log even if no crash occurs. If the same render fault recurs, preserve its ordinary crash diagnostic and compare session identity and actual allocation exposure. If it does not recur, record observed high-vertex exposure rather than treating elapsed play time alone as proof. No new runtime build, capacity experiment, or engine modification is justified by this archived log.
