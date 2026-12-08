@@ -3,6 +3,16 @@
 #include <cstdint>
 int main() {
     using namespace caf_core;
+    // Logging and flushing must preserve the caller's Win32 error state.
+    SetLastError(ERROR_ACCESS_DENIED);
+    flush();
+    assert(GetLastError()==ERROR_ACCESS_DENIED);
+    SetLastError(ERROR_INVALID_DATA);
+    log("[CAF] synthetic core logger test\n");
+    assert(GetLastError()==ERROR_INVALID_DATA);
+    // The test executable uses a distinct section unlikely to exist in a user INI.
+    assert(setting(L"CAF_Framework_Test_Missing_Section",L"Missing",true));
+    assert(!setting(L"CAF_Framework_Test_Missing_Section",L"Missing",false));
     alignas(16) unsigned char storage[64]{};
     assert(reserve("bone",storage+8,8));
     assert(!reserve("weapon",storage+12,8));
