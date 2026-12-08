@@ -226,6 +226,86 @@ InstallReport install_entry(unsigned char* entry,const Original& expected,Clone 
     }
     return {warning?InstallResult::installed_warning:InstallResult::installed,reason,n,true};
 }
+#ifdef CAF_DECAL_RENDER_FIX
+InstallReport install_render_entry(unsigned char* entry,
+    const RenderOriginal& expected,DrawMultiBoneClone clone) noexcept {
+    const auto address=reinterpret_cast<std::uintptr_t>(entry);
+    if(!entry || !clone || (address&7u) ||
+       address>UINTPTR_MAX-expected.size())
+        return {InstallResult::rejected,"invalid_render_entry",0};
+    if(!publish_multi_bone_clone(clone))
+        return {InstallResult::rejected,"render_clone_already_published",0};
+    bool ever_committed=false;
+    auto reject=[&](const char* reason,unsigned count) noexcept {
+        if(!ever_committed) discard_uncommitted_multi_bone_clone(clone);
+        return InstallReport{InstallResult::rejected,reason,count,ever_committed};
+    };
+    unsigned char patch[8]{};
+    std::memcpy(patch,expected.data(),8);
+    relative(patch,0xe9,static_cast<std::uint32_t>(address),
+        static_cast<std::uint32_t>(
+            reinterpret_cast<std::uintptr_t>(&wrapped_multi_bone_decal)));
+    patch[5]=0x90; // overwrite complete 6-byte prologue
+    LONG64 old_word=0,new_word=0;
+    std::memcpy(&old_word,expected.data(),8);
+    std::memcpy(&new_word,patch,8);
+    DWORD ids[max_threads]{};
+    unsigned n=0;
+    if(!collect(ids,n)) return reject("thread_snapshot_failed",n);
+    DWORD old_prot=0;
+    if(!VirtualProtect(entry,8,PAGE_EXECUTE_READWRITE,&old_prot))
+        return reject("entry_protect_failed",n);
+    Threads threads;
+    bool applied=false,warning=false;
+    const char* reason="threads_not_quiescent";
+    PauseReport report;
+    if(pause(threads,ids,n,address,address+expected.size(),report)) {
+        if(std::memcmp(entry,expected.data(),expected.size()))
+            reason="render_entry_body_changed";
+        else {
+            const auto found=InterlockedCompareExchange64(
+                reinterpret_cast<volatile LONG64*>(entry),new_word,old_word);
+            if(found!=old_word)
+                reason="render_entry_compare_exchange_failed";
+            else {
+                applied=true;ever_committed=true;reason="installed";
+                if(!FlushInstructionCache(GetCurrentProcess(),entry,8)) {
+                    if(InterlockedCompareExchange64(
+                        reinterpret_cast<volatile LONG64*>(entry),
+                        old_word,new_word)==new_word) {
+                        applied=false;reason="render_flush_failed_rolled_back";
+                        if(!FlushInstructionCache(GetCurrentProcess(),entry,8)) {
+                            warning=true;reason="render_rollback_flush_failed";
+                        }
+                    } else {
+                        warning=true;reason="render_rollback_uncertain";
+                    }
+                }
+            }
+        }
+    } else {
+        reason=report.reason;
+    }
+    DWORD ignored=0;
+    if(!VirtualProtect(entry,8,old_prot,&ignored)) {
+        warning=true;reason="render_protect_restore_failed";
+    }
+    if(!threads.resume()) {
+        warning=true;reason="render_thread_resume_failed";
+    }
+    if(std::strcmp(report.reason,"ok")) {
+        char line[248]{};
+        sprintf_s(line,
+            "decal_render event=quiescence_rejected reason=%s win32=%lu tid=%lu ip=0x%lx paused=%u before=%u after=%u",
+            report.reason,report.error,report.tid,report.ip,
+            report.paused,n,report.after_count);
+        caf_studio::logDiagnostic(line,true);
+    }
+    if(!applied) return reject(reason,n);
+    return {warning?InstallResult::installed_warning:InstallResult::installed,
+        reason,n,true};
+}
+#endif
 #ifdef CAF_DECAL_ENTRY_TEST
 void* test_wrapper() noexcept {return reinterpret_cast<void*>(&wrapped);}
 void test_force_flush_failure_once() noexcept {InterlockedExchange(&injected_flush_failure,1);}
