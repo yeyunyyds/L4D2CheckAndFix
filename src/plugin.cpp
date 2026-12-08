@@ -7,7 +7,7 @@ namespace {
 class Plugin final : public IL4NPlugin {
 public:
  const char* GetName() override {return "L4D2CheckAndFix";}
- const char* GetVersion() override {return "0.5.0-framework-v2-decal-optional";}
+ const char* GetVersion() override {return "0.6.1-framework-v2-decal-integrated";}
  void OnModuleLoaded(const char* name,std::uintptr_t handle) override {
      caf_modules::onModuleLoaded(name,reinterpret_cast<HMODULE>(handle));
  }

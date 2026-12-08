@@ -1,4 +1,4 @@
-# L4D2CheckAndFix — v0.5.0 framework-v2 with optional Decal
+# L4D2CheckAndFix — v0.6.1 framework-v2 Decal integrated
 
 Single L4N x86 DLL with independent stability guards, intended for **local/offline tests only**. The architecture specification is in [docs/architecture.md](docs/architecture.md).
 
@@ -7,9 +7,9 @@ This branch migrates the previously tested code paths **without changing origina
 - WeaponTeleport: A, invalid transform fallback before weapon Teleport
 - IVPHullGuard: B empty-list guard plus C read-only diagnostics
 - StudioModel: optional StudioRender LoadModel fault diagnostics, off by default
-- Decal: opt-in AddDecal stack/heap allocation migration, disabled by default; integrated from the verified v0.5.0 experimental hook
+- Decal: opt-in AddDecal stack/heap scratch migration **and** DrawMultiBoneDecals RenderFix/cache route guard from v0.6.1, disabled by default
 
-Decal is compiled into the same DLL and shares the framework registry, logger, conflict claims and one-shot lifecycle. It remains **off by default** because real high-poly heap migration and crash prevention are not yet proven. A single module can be rejected without disabling the others. Hook ownership only detects overlapping CheckAndFix reservations: it does **not** detect arbitrary third-party hooks. Exact disk SHA256 and live-code checks remain mandatory. StudioModel retains its full relocated .text verification; Decal uses precise function/callee-entry verification and accepts only bounded external entry detours.
+Decal is compiled into the same DLL and shares the framework registry, logger, conflict claims and one-shot lifecycle. It remains **off by default** pending integrated-build validation. The separate v0.6.1 research build has real high-poly evidence, including 174,593-vertex heap allocations and a RenderFix on/off comparison that prevented a reproducible DrawMultiBoneDecals crash. A single module can be rejected without disabling the others. Hook ownership only detects overlapping CheckAndFix reservations: it does **not** detect arbitrary third-party hooks. Exact disk SHA256 and live-code checks remain mandatory. StudioModel retains its full relocated .text verification; Decal uses precise function/callee-entry verification and accepts only bounded external entry detours.
 
 The plugin now uses a static module registry, once-only install states, shared SHA256 cache for server/vphysics, a byte-range ownership register, and one log writer. Existing StudioModel TLS/SEH, IVP exception observation and verified machine code are retained. This is a framework migration, **not** proof of a native crash fix.
 
@@ -29,9 +29,12 @@ TransformGuard=1
 HullGuard=1
 [Decal]
 Enabled=0
+ActiveFix=1
+RenderFix=1
+RenderAudit=1
 ```
 
-Decal creates no second plugin DLL or separate INI. If explicitly enabled, its install result appears as `module=Decal status=active/rejected` in the unified `L4D2CheckAndFix.log`; `active` means installation only, not a proven crash fix. Do not simultaneously load `L4D2DecalResearch.dll`, and do not turn Decal on in VAC-protected play based on an unverified safety assumption. The earlier isolated test demonstrated `status=installed` with zero-vertex native allocations; no nonzero heap allocation has been verified. Testing remains offline/-insecure and the game must be completely restarted to switch the module.
+Decal creates no second plugin DLL or separate INI. If enabled, inspect **both** `decal_fix status=...` and `decal_render status=...` in the unified `L4D2CheckAndFix.log`; `module=Decal status=active` requires both enabled subfeatures to install. Each hook claims its own eight-byte window. A rejected later hook can leave a previously installed hook active until exit. Do not simultaneously load `L4D2DecalResearch.dll`. In-game validation of this **integrated build** is still required. Test offline/-insecure and completely restart the process for flag changes. No VAC safety guarantee is made.
 
 StudioModel diagnostics still log model load begin/end synchronously when enabled; leave off unless investigating the renderer. LDB `client.studioModelDiagnostics` must be disabled before using the CAF StudioModel module. Avoid hot-reloading the plugin. The CLI or VAC configuration is outside this plugin; **no VAC safety guarantee** is made.
 

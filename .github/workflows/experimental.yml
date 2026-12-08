@@ -56,7 +56,44 @@ jobs:
           if errorlevel 1 exit /b 1
           build\studio_model_native.exe
           if errorlevel 1 exit /b 1
-          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /LD /I vendor /I src src\plugin.cpp src\core\runtime.cpp src\modules\registry.cpp src\modules\bone_cache_guard.cpp src\weapon_hull_guard.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp src\modules\decal\decal_preflight.cpp src\modules\decal\decal_entry.cpp src\modules\decal\decal_scratch.cpp /link /OUT:build\L4D2CheckAndFix.dll /DEF:src\L4D2CheckAndFix.def bcrypt.lib
+          rem Decal v0.6.1 regression suite
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_cache_budget_test.cpp /Fe:build\decal_cache_budget_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_cache_budget_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_cache_route_test.cpp /Fe:build\decal_cache_route_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_cache_route_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_material_gate_test.cpp /Fe:build\decal_material_gate_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_material_gate_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_diff_test.cpp /Fe:build\decal_diff_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_diff_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_render_scope_test.cpp /Fe:build\decal_render_scope_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_render_scope_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src/modules/decal tests\decal_render_clone_native.cpp /Fe:build\decal_render_clone_native.exe
+          if errorlevel 1 exit /b 1
+          build\decal_render_clone_native.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src/modules/decal tests\decal_telemetry_native.cpp src\modules\decal\decal_scratch.cpp /Fe:build\decal_telemetry_native.exe
+          if errorlevel 1 exit /b 1
+          build\decal_telemetry_native.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_DECAL_RENDER_WRAPPER_TEST /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src /I src/modules/decal tests\decal_render_native_gate_test.cpp src\modules\decal\decal_material_gate_native.cpp src\modules\decal\decal_cache_route_native.cpp src\modules\decal\decal_render_wrapper.cpp /Fe:build\decal_render_native_gate_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_render_native_gate_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_DECAL_RENDER_FIX /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src /I src/modules/decal tests\decal_render_entry_native.cpp src\modules\decal\decal_entry.cpp src\modules\decal\decal_render_wrapper.cpp src\modules\decal\decal_material_gate_native.cpp src\modules\decal\decal_cache_route_native.cpp src\modules\decal\decal_scratch.cpp /Fe:build\decal_render_entry_native.exe
+          if errorlevel 1 exit /b 1
+          build\decal_render_entry_native.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_DECAL_RENDER_FIX /DNOMINMAX /DWIN32_LEAN_AND_MEAN /LD /I vendor /I src src\plugin.cpp src\core\runtime.cpp src\modules\registry.cpp src\modules\bone_cache_guard.cpp src\weapon_hull_guard.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp src\modules\decal\decal_preflight.cpp src\modules\decal\decal_entry.cpp src\modules\decal\decal_scratch.cpp src\modules\decal\decal_material_gate_native.cpp src\modules\decal\decal_cache_route_native.cpp src\modules\decal\decal_render_wrapper.cpp /link /OUT:build\L4D2CheckAndFix.dll /DEF:src\L4D2CheckAndFix.def bcrypt.lib
           if errorlevel 1 exit /b 1
           dumpbin /exports build\L4D2CheckAndFix.dll
       - name: Stage installer
@@ -68,6 +105,6 @@ jobs:
           Copy-Item README.md build/package/
       - uses: actions/upload-artifact@v4
         with:
-          name: L4D2CheckAndFix-v0.5.0-framework-v2-decal-optional-x86
+          name: L4D2CheckAndFix-v0.6.1-framework-v2-decal-integrated-x86
           path: build/package/
           if-no-files-found: error

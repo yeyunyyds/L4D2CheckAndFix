@@ -27,7 +27,12 @@ BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     if(!h)caf_core::disable(hull);
     if(!s)caf_core::disable(studio);
     if(!d)caf_core::disable(decal);
-    if(d)caf_decal::configure(&decal);
+    if(d) {
+        const bool add=caf_core::setting(L"Decal",L"ActiveFix",true);
+        const bool render=caf_core::setting(L"Decal",L"RenderFix",true);
+        const bool audit=caf_core::setting(L"Decal",L"RenderAudit",true);
+        caf_decal::configure(&decal,add,render,audit);
+    }
     weapon_hull::configure(a,h,caf_core::log);
     studio_model::configure(s);
     caf_studio::logDiagnostic(s?"studio_model config=enabled":"studio_model config=disabled");
