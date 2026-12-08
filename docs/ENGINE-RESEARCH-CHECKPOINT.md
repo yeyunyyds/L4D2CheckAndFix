@@ -9,7 +9,7 @@ Status: user requested suspension and archival. Do not continue implementation, 
 - [MaterialSystem queue and VProf audit](ENGINE-QUEUE-VPROF-AUDIT.md), commit `eee69b17`.
 - `tools/engine_retail_profiles.json`: identities of five supplied x86 DLL samples and 44 recorded instruction windows; offline verifier `tools/verify_engine_retail.py`. No proprietary game binaries included. Static evidence is not live-image or runtime verification.
 - LDB R3 baseline research record: `625d66416bacf77bc1510ac95c9e1b82010e7db4`; API-to-wire difference 6,538,244 in 100.344 s, reconstructed 10.765% command reduction (not an independent dedup-only counter or measured FPS gain).
-- Source mirror was consulted as a mechanism reference, not proven exact retail source.
+- Historical research consulted a potentially unauthorized L4D2 source mirror as a mechanism reference, not proven exact retail source. The direct identifier is withheld to avoid further distribution; independent verification using authorized sources is required.
 
 ## Disposition
 
