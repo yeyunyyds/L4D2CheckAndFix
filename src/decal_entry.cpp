@@ -193,9 +193,11 @@ InstallReport install_entry(unsigned char* entry,const Original& expected,Clone 
                     // Roll back only if we still own the entry; retain clone
                     // whenever ownership or instruction visibility is uncertain.
                     if(InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(entry),
-                         old_word,new_word)==new_word &&
-                         FlushInstructionCache(GetCurrentProcess(),entry,8)){
+                         old_word,new_word)==new_word){
                         applied=false;reason="flush_failed_rolled_back";
+                        if(!FlushInstructionCache(GetCurrentProcess(),entry,8)){
+                            warning=true;reason="rollback_cache_flush_failed";
+                        }
                     } else {warning=true;reason="flush_or_rollback_uncertain";}
                 }
             }
