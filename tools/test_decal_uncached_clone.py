@@ -36,7 +36,7 @@ class CloneTest(unittest.TestCase):
             clone = c.clone_plan(source, 0x10000000, 0x20000000, 0x30000000)
         self.assertGreater(len(clone), c.LENGTH)
         self.assertLess(len(clone), c.LENGTH+128)
-        self.assertEqual(clone[c.PROLOGUE_STACK_IMMEDIATE-c.BEGIN], 0x30)
+        self.assertEqual(clone[c.PROLOGUE_STACK_IMMEDIATE-c.BEGIN], 0x40)
         self.assertEqual(struct.unpack_from("<I", clone,
                          c.ABSOLUTE_FIXUP-c.BEGIN)[0], 0x1007E294)
         for site, dest in c.CALLS.items():
@@ -55,7 +55,12 @@ class CloneTest(unittest.TestCase):
                          source[0x51E7-c.BEGIN:0x51ED-c.BEGIN])
         stub=clone[c.LENGTH:]
         self.assertEqual(stub[:7], bytes.fromhex("ff75f4ff75f856"))
-        self.assertEqual(stub[-8:-5], bytes.fromhex("8d45d0"))
+        self.assertEqual(stub[-15:-5], bytes.fromhex("8d45c083c00f83e0f0"))
+        for ebp in range(0x1000, 0x1010):
+            scratch = (ebp-0x40+15) & ~15
+            self.assertEqual(scratch % 16, 0)
+            self.assertGreaterEqual(scratch, ebp-0x40)
+            self.assertLessEqual(scratch+32, ebp-0x10)
         self.assertEqual(stub[-5], 0xE9)
         self.assertEqual(destination(stub,len(stub)-5,
                          0x20000000+c.LENGTH), 0x20000000+c.RESUME-c.BEGIN)
