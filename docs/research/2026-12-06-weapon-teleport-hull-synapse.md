@@ -154,13 +154,13 @@ GetBoneTransform 在 studio header 不存在或骨骼索引无效时直接返回
 
 ## 8. 源码参考与证据边界
 
-- L4D2 服务端：terrorplayer.cpp / ThrowWeapon、baseanimating.cpp、baseentity.cpp
+- L4D2 服务端：`terrorplayer.cpp / ThrowWeapon`、`baseanimating.cpp`、`baseentity.cpp`
 - 物理接口参考：[physics_object.cpp](https://github.com/nillerusr/source-engine/blob/master/vphysics/physics_object.cpp)
 - IVP 参考：[ivp_hull_manager_macros.hxx](https://github.com/theivpdocs/ivp-source1/blob/main/ivp_intern/ivp_hull_manager_macros.hxx)、[ivu_min_list.hxx](https://github.com/theivpdocs/ivp-source1/blob/main/ivp_utility/ivu_min_list.hxx)、[ivu_min_list.cxx](https://github.com/theivpdocs/ivp-source1/blob/main/ivp_utility/ivu_min_list.cxx)、[ivp_calc_next_psi_solver.cxx](https://github.com/theivpdocs/ivp-source1/blob/main/ivp_intern/ivp_calc_next_psi_solver.cxx)
-- 初期排查：physics_shared.cpp、physics.cpp、ragdoll_shared.cpp；这些路径尚未证明与本次直接相关。
+- 初期排查：`physics_shared.cpp`、`physics.cpp`、`ragdoll_shared.cpp`；这些路径尚未证明与本次直接相关。
 
 参考源码不是当前 Steam 版本的官方调试符号，不声明完全同版本。以实际上传 DLL 的反汇编和日志为主要证据。文档仅收录自主分析及简化逻辑，不分发游戏 DLL、完整日志或第三方源码。
 
 **结论：** 已确认故障指令、瞬移分支及可达的空列表越界条件，武器丢弃路径具有强静态证据；骨骼矩阵缺陷和本次具体根因仍需验证。A+B+C 是实验计划，不是已经实现或验证的修复。
 
-**Provenance:** This research consulted a potentially unauthorized L4D2 engine source mirror.
+**来源说明：** 此文档的历史研究曾参考可能未经授权的 L4D2 源码镜像。为避免进一步传播，已移除直接访问链接；研究结论仍需以合法来源及独立验证为依据。
