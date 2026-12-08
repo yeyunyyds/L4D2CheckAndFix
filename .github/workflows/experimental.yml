@@ -1,0 +1,157 @@
+name: Windows x86 build
+on:
+  push:
+    branches: ['experimental/framework-v2', 'main']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test x86
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          mkdir build
+          cl /nologo /std:c++17 /EHsc /W4 /MT /I src tests\guard_test.cpp /Fe:build\guard_test.exe
+          if errorlevel 1 exit /b 1
+          build\guard_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\framework_core_test.cpp src\core\runtime.cpp /Fe:build\framework_core_test.exe /link bcrypt.lib
+          if errorlevel 1 exit /b 1
+          build\framework_core_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /W4 /MT /I src tests\weapon_hull_policy_test.cpp /Fe:build\weapon_hull_policy_test.exe
+          if errorlevel 1 exit /b 1
+          build\weapon_hull_policy_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src /I src/modules/decal tests\decal_thread_stability_test.cpp /Fe:build\decal_thread_stability_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_thread_stability_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src /I src/modules/decal tests\decal_scope_test.cpp /Fe:build\decal_scope_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_scope_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src /I src/modules/decal tests\decal_clone_test.cpp /Fe:build\decal_clone_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_clone_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src /I src/modules/decal tests\decal_scratch_native.cpp src\modules\decal\decal_scratch.cpp /Fe:build\decal_scratch_native.exe
+          if errorlevel 1 exit /b 1
+          build\decal_scratch_native.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src /I src/modules/decal tests\decal_clone_execute.cpp src\modules\decal\decal_scratch.cpp /Fe:build\decal_clone_execute.exe
+          if errorlevel 1 exit /b 1
+          build\decal_clone_execute.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_DECAL_ENTRY_TEST /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src /I src/modules/decal tests\decal_entry_native.cpp src\modules\decal\decal_entry.cpp src\modules\decal\decal_scratch.cpp /Fe:build\decal_entry_native.exe
+          if errorlevel 1 exit /b 1
+          build\decal_entry_native.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /MT /DL4D2_STUDIO_TEST /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\studio_model_native.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp src\core\runtime.cpp /Fe:build\studio_model_native.exe /link bcrypt.lib
+          if errorlevel 1 exit /b 1
+          build\studio_model_native.exe
+          if errorlevel 1 exit /b 1
+          rem Decal v0.6.1 regression suite
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_cache_budget_test.cpp /Fe:build\decal_cache_budget_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_cache_budget_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_cache_route_test.cpp /Fe:build\decal_cache_route_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_cache_route_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_material_gate_test.cpp /Fe:build\decal_material_gate_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_material_gate_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_diff_test.cpp /Fe:build\decal_diff_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_diff_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_render_scope_test.cpp /Fe:build\decal_render_scope_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_render_scope_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src/modules/decal tests\decal_render_clone_native.cpp /Fe:build\decal_render_clone_native.exe
+          if errorlevel 1 exit /b 1
+          build\decal_render_clone_native.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src/modules/decal tests\decal_telemetry_native.cpp src\modules\decal\decal_scratch.cpp /Fe:build\decal_telemetry_native.exe
+          if errorlevel 1 exit /b 1
+          build\decal_telemetry_native.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_DECAL_RENDER_WRAPPER_TEST /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src /I src/modules/decal tests\decal_render_native_gate_test.cpp src\modules\decal\decal_material_gate_native.cpp src\modules\decal\decal_cache_route_native.cpp src\modules\decal\decal_render_wrapper.cpp /Fe:build\decal_render_native_gate_test.exe
+          if errorlevel 1 exit /b 1
+          build\decal_render_native_gate_test.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_DECAL_RENDER_FIX /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src /I src/modules/decal tests\decal_render_entry_native.cpp src\modules\decal\decal_entry.cpp src\modules\decal\decal_render_wrapper.cpp src\modules\decal\decal_material_gate_native.cpp src\modules\decal\decal_cache_route_native.cpp src\modules\decal\decal_scratch.cpp /Fe:build\decal_render_entry_native.exe
+          if errorlevel 1 exit /b 1
+          build\decal_render_entry_native.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_DECAL_RENDER_FIX /DNOMINMAX /DWIN32_LEAN_AND_MEAN /LD /I vendor /I src src\plugin.cpp src\core\runtime.cpp src\modules\registry.cpp src\modules\bone_cache_guard.cpp src\weapon_hull_guard.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp src\modules\decal\decal_preflight.cpp src\modules\decal\decal_entry.cpp src\modules\decal\decal_scratch.cpp src\modules\decal\decal_material_gate_native.cpp src\modules\decal\decal_cache_route_native.cpp src\modules\decal\decal_render_wrapper.cpp /link /OUT:build\L4D2CheckAndFix.dll /DEF:src\L4D2CheckAndFix.def bcrypt.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /exports build\L4D2CheckAndFix.dll
+      - name: Stage installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/package/bin/neko/plugins | Out-Null
+          Copy-Item build/L4D2CheckAndFix.dll build/package/bin/neko/plugins/
+          Copy-Item config/L4D2CheckAndFix.ini build/package/bin/neko/plugins/
+          Copy-Item README.md build/package/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: L4D2CheckAndFix-v1.0.0-x86
+          path: build/package/
+          if-no-files-found: error
+
+  release_v1_0_0:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v1.0.0'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: L4D2CheckAndFix-v1.0.0-x86
+          path: package
+      - name: Package and publish verified build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -f package/bin/neko/plugins/L4D2CheckAndFix.dll
+          test -f package/bin/neko/plugins/L4D2CheckAndFix.ini
+          test -f package/README.md
+          if grep -Eq '^[[:space:]]*(Enabled|TransformGuard|HullGuard|ActiveFix|RenderFix|RenderAudit)[[:space:]]*=[[:space:]]*1' package/bin/neko/plugins/L4D2CheckAndFix.ini; then
+            echo "A release setting is unexpectedly enabled"
+            exit 1
+          fi
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite"
+            exit 1
+          fi
+          (cd package && zip -q -r ../L4D2CheckAndFix-v1.0.0-x86.zip .)
+          sha256sum L4D2CheckAndFix-v1.0.0-x86.zip > L4D2CheckAndFix-v1.0.0-x86.zip.sha256
+          cat > release-notes.md <<'NOTES'
+          First public release of L4D2CheckAndFix, a modular L4N x86 stability repair and diagnostics plugin for local/offline Left 4 Dead 2.
+
+          - Bone-cache release crash protection.
+          - Targeted weapon transform and IVP hull-list guards.
+          - High-vertex decal stack-overflow and decal rendering repairs.
+          - Optional model-load diagnostics.
+          - All repairs, diagnostics and optional audits disabled by default. Select only the feature matching your recurring crash report; see the README for exact crash signatures and settings.
+
+          Extract the ZIP into the game root with L4N installed. Restart the game after configuration changes.
+
+          Validation: Windows x86 build and regression tests, with preliminary local gameplay evidence. Not a universal crash fix; long-term compatibility is not established.
+
+          VAC: To the maintainer's knowledge, no attributable VAC ban cases have been reported to date. This does not establish VAC safety. Not certified by Valve; no guarantee against detection or bans. Intended for local/offline use.
+          NOTES
+          gh release create v1.0.0 L4D2CheckAndFix-v1.0.0-x86.zip L4D2CheckAndFix-v1.0.0-x86.zip.sha256 --target "$GITHUB_SHA" --title "L4D2CheckAndFix v1.0.0" --notes-file release-notes.md --latest
