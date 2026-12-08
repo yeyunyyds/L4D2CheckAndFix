@@ -1,8 +1,11 @@
-"""OFFLINE ONLY: exact x86 DrawMultiBoneDecals clone plan with local uncached fallback.
+"""OFFLINE ONLY: exact x86 DrawMultiBoneDecals pre-cache guarded clone.
 
-Never writes to a running process, installs hooks, or exports executable code.
-The proposed guard is intentionally an UNIMPLEMENTED runtime dependency. This
-tool only proves relocation/stack/branch feasibility for known game DLLs.
+One private-function dispatch at 0x5037, BEFORE SetBodyModelMesh / cache-index
+reads. Guard callback is not installed or implemented by this Python script.
+Normal path reuses all original native cache operations. Direct path joins the
+original transform and MeshBuilder code with 16-byte-aligned local scratch.
+
+Never modifies, loads, or patches a game process or executable.
 """
 import argparse
 import hashlib
@@ -16,104 +19,100 @@ BEGIN = 0x4FA0
 END = 0x51F8
 LENGTH = END - BEGIN
 BODY_SHA256 = "da88f859bd737da2ea6d55916eb692a75344169e48014faffdedc190e957800c"
-# The original instructions at 0x50AD..0x50B9 are replaced with a jump.
-SITE = 0x50AD
-RESUME = 0x50C5
+SITE = 0x5037
+CACHE_RESUME = 0x503F
+DIRECT_RESUME = 0x50C5
+ORIGINAL_WINDOW = bytes.fromhex("0fb74b360fb74334")
 PROLOGUE_STACK_IMMEDIATE = 0x4FA5  # sub esp, 0x10 -> sub esp, 0x40
-# Original external calls that remain in the clone.
 CALLS = {0x504D: 0x40B0, 0x50C0: 0x1170,
          0x50D7: 0x2520, 0x50F8: 0x25F0}
-# Only HIGHLOW relocation located in the 600-byte function.
 ABSOLUTE_FIXUP = 0x5105
 ABSOLUTE_RVA = 0x7E294
-# A guard callback at 'guard_va' must use __stdcall(cache*, mesh*, meshVertexIndex)
-# and return 1 for cache path or 0 for direct uncached transform. This tool
-# does NOT implement the safety policy or claim installation is safe.
+# Hypothetical guard ABI:
+# __stdcall int guard(CStudioRender* renderer, mstudiomesh_t* mesh,
+#                     const DecalVertex_t* packed_vertex);
+# Returns 1 ONLY if every cache precondition is valid; 0 for safe direct path.
+# All malformed model/material vertices MUST already be rejected by the
+# separate DrawMultiBoneDecals-entry preflight, BEFORE this clone executes.
 
 
 def u32(b, i):
     return struct.unpack_from("<I", b, i)[0]
 
 
-def rel32(buf, op_at, opcode, source_va, dest_va):
-    buf[op_at] = opcode
-    struct.pack_into("<I", buf, op_at+1, (dest_va-source_va-5) & 0xFFFFFFFF)
+def rel32(buf, pos, op, src, dest):
+    buf[pos] = op
+    struct.pack_into("<I", buf, pos + 1, (dest - src - 5) & 0xFFFFFFFF)
 
 
 def verify_original(body):
     if len(body) != LENGTH or hashlib.sha256(body).hexdigest() != BODY_SHA256:
         raise ValueError("unexpected_entire_function")
-    if body[PROLOGUE_STACK_IMMEDIATE-BEGIN] != 0x10:
+    if body[PROLOGUE_STACK_IMMEDIATE - BEGIN] != 0x10:
         raise ValueError("unexpected_stack_frame")
-    if body[SITE-BEGIN:0x50BA-BEGIN] != bytes.fromhex(
-            "8b55f86a00528bcee836c3ffff"):
-        raise ValueError("unexpected_cache_miss_window")
-    if u32(body, ABSOLUTE_FIXUP-BEGIN) != 0x10000000+ABSOLUTE_RVA:
+    if body[SITE - BEGIN:CACHE_RESUME - BEGIN] != ORIGINAL_WINDOW:
+        raise ValueError("unexpected_pre_cache_window")
+    if u32(body, ABSOLUTE_FIXUP - BEGIN) != 0x10000000 + ABSOLUTE_RVA:
         raise ValueError("unexpected_absolute_reference")
     for site, target in CALLS.items():
-        i = site-BEGIN
-        if body[i] != 0xE8 or (site+5+u32(body, i+1))&0xFFFFFFFF != target:
+        i = site - BEGIN
+        if body[i] != 0xE8 or (site + 5 + u32(body, i + 1)) & 0xFFFFFFFF != target:
             raise ValueError("unexpected_original_call_%x" % site)
 
 
 def clone_plan(body, module_va, clone_va, guard_va):
-    """Return a relocated code bytearray, never a live binary modification."""
+    """Generate offline relocated bytes only. No executable installation."""
     verify_original(body)
-    if not all(x <= 0xFFFFFFFF for x in (module_va, clone_va, guard_va)):
-        raise ValueError("not_x86_address")
-    if any(x == 0 for x in (module_va, clone_va, guard_va)):
-        raise ValueError("null_address")
-    if clone_va > 0xFFFFFFFF-(LENGTH+128) or module_va > 0xFFFFFFFF-ABSOLUTE_RVA:
+    if not all(0 < x <= 0xFFFFFFFF for x in (module_va, clone_va, guard_va)):
+        raise ValueError("invalid_x86_address")
+    if clone_va > 0xFFFFFFFF - (LENGTH + 128) or module_va > 0xFFFFFFFF - ABSOLUTE_RVA:
         raise ValueError("address_overflow")
-    b = bytearray(body)
-    b[PROLOGUE_STACK_IMMEDIATE-BEGIN] = 0x40
-    # Reserve 0x30 extra stack bytes (total local frame 0x40). The 16-byte-
-    # aligned 32-byte position+normal slot lies within [ebp-0x40, ebp-0x11],
-    # leaving previous locals [ebp-0x10, ebp-1] untouched. EBP need not be
-    # 16-byte aligned under 32-bit Windows; never assume it is.
-    # The untouched x86 engine transform writes three floats to each vec4.
-    struct.pack_into("<I", b, ABSOLUTE_FIXUP-BEGIN, module_va+ABSOLUTE_RVA)
+    code = bytearray(body)
+    code[PROLOGUE_STACK_IMMEDIATE - BEGIN] = 0x40
+    # Reserve 0x30 additional bytes; the aligned 32-byte position/normal slot
+    # fits within [ebp-0x40, ebp-0x11] and cannot overwrite existing locals.
+    struct.pack_into("<I", code, ABSOLUTE_FIXUP - BEGIN, module_va + ABSOLUTE_RVA)
     for site, target in CALLS.items():
-        rel32(b, site-BEGIN, 0xE8, clone_va+site-BEGIN, module_va+target)
+        rel32(code, site - BEGIN, 0xE8, clone_va + site - BEGIN, module_va + target)
 
     stub = bytearray()
-    def emit(v):
-        stub.extend(bytes.fromhex(v))
-    def call(va):
+    def emit(hexbytes):
+        stub.extend(bytes.fromhex(hexbytes))
+    def call(dest):
         pos = len(stub)
         emit("e800000000")
-        rel32(stub, pos, 0xE8, clone_va+LENGTH+pos, va)
-    def jmp(va):
+        rel32(stub, pos, 0xE8, clone_va + LENGTH + pos, dest)
+    def jump(dest):
         pos = len(stub)
         emit("e900000000")
-        rel32(stub, pos, 0xE9, clone_va+LENGTH+pos, va)
+        rel32(stub, pos, 0xE9, clone_va + LENGTH + pos, dest)
 
-    # stdcall guard(cache=ESI, mesh=[ebp-8], vertexIndex=[ebp-0xc])
-    emit("ff75f4ff75f856")
+    # Guard BEFORE SetBodyModelMesh. At site ESI still holds the mesh index;
+    # EDX contains body index but is caller-saved, so reload on normal route.
+    # push vertex=EBX; push mesh=[ebp-8]; push renderer=[ebp-4]
+    emit("53ff75f8ff75fc")
     call(guard_va)
-    emit("85c07400")  # test eax,eax; jz direct (short, patched below)
-    jz = len(stub)-1
-    # Original cache setup & create world vertex sequence, two native calls.
-    emit("8b55f86a00528bce")
-    call(module_va+0x13F0)
-    emit("8b45f4508bce")
-    call(module_va+0x1170)
-    jmp(clone_va+RESUME-BEGIN)
-    direct = len(stub)
-    # lea eax,[ebp-0x40]; add eax,0xf; and eax,-16.
-    # The aligned 32-byte result always fits within 48 reserved bytes.
+    emit("85c07400")             # test eax,eax; jz direct
+    jz_at = len(stub) - 1
+    # Native cache continuation restores all caller-saved tuple registers.
+    emit("0fb753320fb74b360fb74334")  # EDX body, ECX mesh, EAX model
+    jump(clone_va + CACHE_RESUME - BEGIN)
+    direct_at = len(stub)
+    # 16-byte-align scratch even if EBP is only 4-byte aligned on Win32.
     emit("8d45c083c00f83e0f0")
-    jmp(clone_va+RESUME-BEGIN)
-    if not 0 <= direct-(jz+1) <= 127:
-        raise ValueError("direct_branch_too_far")
-    stub[jz] = direct-(jz+1)
+    jump(clone_va + DIRECT_RESUME - BEGIN)
+    short_disp = direct_at - (jz_at + 1)
+    if not 0 <= short_disp <= 127:
+        raise ValueError("branch_out_of_range")
+    stub[jz_at] = short_disp
 
-    # Entire 13-byte cache-miss window is overwritten; rest stays intact.
-    at = SITE-BEGIN
-    b[at:at+13] = b"\x90"*13
-    rel32(b, at, 0xE9, clone_va+at, clone_va+LENGTH)
-    b.extend(stub)
-    return bytes(b)
+    # Only 8 complete instructions' bytes are redirected; the intact cache
+    # and CreateWorldVertex paths remain at their original clone offsets.
+    patch = SITE - BEGIN
+    code[patch:patch + len(ORIGINAL_WINDOW)] = b"\x90" * len(ORIGINAL_WINDOW)
+    rel32(code, patch, 0xE9, clone_va + patch, clone_va + LENGTH)
+    code.extend(stub)
+    return bytes(code)
 
 
 def inspect(data, *, module_va=0x10000000, clone_va=0x20000000,
@@ -122,23 +121,23 @@ def inspect(data, *, module_va=0x10000000, clone_va=0x20000000,
     if sha not in KNOWN_SAMPLES:
         raise ValueError("unknown_module_sha256")
     text_rva, raw_at, raw_size = text_span(data)
-    start = BEGIN-text_rva
-    if start < 0 or start+LENGTH > raw_size:
+    start = BEGIN - text_rva
+    if start < 0 or start + LENGTH > raw_size:
         raise ValueError("missing_function_extent")
-    raw = data[raw_at+start:raw_at+start+LENGTH]
-    code = clone_plan(raw, module_va, clone_va, guard_va)
+    raw = data[raw_at + start:raw_at + start + LENGTH]
+    clone = clone_plan(raw, module_va, clone_va, guard_va)
     return {
         "module_sha256": sha,
         "function_sha256": hashlib.sha256(raw).hexdigest(),
-        "source_bytes": LENGTH,
-        "prototype_bytes": len(code),
-        "guard_runtime_implemented": False,
-        "installation_authorized": False,
-        "scratch_slot": "align16([ebp-0x40]) through [ebp-0x11]",
-        "cache_miss_dispatch_rva": hex(SITE),
-        "join_rva": hex(RESUME),
-        "retains_native_transform_rvas": ["0x2520", "0x25F0"],
-        "runtime_risk": "No validation for guard ABI, cache safety, reentrancy or entry hook",
+        "native_function_bytes": LENGTH,
+        "prototype_bytes": len(clone),
+        "guard_entry_rva": hex(SITE),
+        "normal_cache_resumes_rva": hex(CACHE_RESUME),
+        "direct_transform_resumes_rva": hex(DIRECT_RESUME),
+        "aligned_stack_scratch": "32 bytes within [ebp-0x40,ebp-0x11]",
+        "one_inner_dispatch": True,
+        "whole_material_preflight_required": True,
+        "live_installation_authorized": False
     }
 
 
