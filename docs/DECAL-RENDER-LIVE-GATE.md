@@ -151,3 +151,20 @@ No changes to CheckAndFix `main`, LDB, Visual or LDGF.
 results and the built standalone DLL first. Only if all pass is the artifact
 eligible for a strictly local `-insecure` opt-in test. Do not describe this
 as a released or complete repair without gameplay evidence.
+
+## End-to-end isolated entry regression
+
+The synthetic [render entry test](../tests/decal_render_entry_native.cpp)
+now goes beyond byte comparison: after installing the entry detour into an
+isolated RX memory page, it calls the patched entry through the actual
+x86 `__thiscall` interface. The detour calls the actual
+`__fastcall` material-preflight wrapper and then a tiny stub clone.
+A valid MDL49/packed DecalVertex linked list must reach the clone exactly once;
+an out-of-range bodypart ID must return `false` without calling the clone.
+The test also checks strict whole-function mismatch rejection, 8-byte entry
+replacement, thread resume, page protection and repeat-install refusal.
+
+This tests the entire **synthetic Hook → wrapper → validator → clone**
+call chain, but does not exercise actual graphics, mesh buffers, hardware
+model data, injected third-party hooks, or L4D2 itself. The resulting DLL is
+only a default-off `research/decal-stack-heap` experimental candidate.
