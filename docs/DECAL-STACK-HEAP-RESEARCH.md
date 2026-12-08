@@ -6,10 +6,10 @@ Status: source/binary research and offline clone prototype only. Independent fro
 
 User-supplied studiorender(9).dll: SHA256 a7efe8304d0e0bb5cfa87193d234670ea59ead1323d43a10da60b2fbd6f65d14, PE32 machine 0x14c, timestamp 0x6AF27334, image size 0x453000, file length 634672. Exception archive c63de9f0-654f-4dbd-a2b2-bec04314e727(1).zip: 0xC00000FD, EIP 0x122DE9F7 = module 0x12270000+0x6E9F7; ESP 0x010FE498, ECX 0x00EFEC8C, EBX 0x2AA01=174593. ESP+4-ECX=0x1FF810=align16(174593*12). Source match conditional on actual loaded code matching sample; crash archive does not give live SHA. The caller 0x6B038 calls 0x83E0, returns to observed 0x6B03D. Queued path pushes address 0x83E0 at 0x6AFDE. L4N frame not proof of involvement; exact left4neko.dll not provided. No on-disk DLL modification.
 
-Observations from the L4D2 engine source mirror:
-- AddDecal and PC vs Xbox allocation, 1313–1322; Xbox frees both 1450–1451. Existing heap path supports lifetime equivalence, not identical retail binary guarantee.
-- ComputeVertexAllocation counts unique eligible meshes, not unconditional total model vertices. DecalBuildVertexInfo_t at studiorender.h 322: 8+2+1+1=12 bytes. Source uses build-local pointers in projection and mesh decal construction (r_studiodecal.cpp 691, 695, 1095); Xbox free demonstrates intended non-escaping lifetime.
-- Context queue.
+Historical observations from a potentially unauthorized source mirror (not verified against the current retail build):
+- `AddDecal and PC vs Xbox allocation`, 1313–1322; Xbox frees both 1450–1451. Existing heap path supports lifetime equivalence, not identical retail binary guarantee.
+- `ComputeVertexAllocation` counts unique eligible meshes, not unconditional total model vertices. DecalBuildVertexInfo_t at studiorender.h 322: 8+2+1+1=12 bytes. Source uses build-local pointers in projection and mesh decal construction (r_studiodecal.cpp 691, 695, 1095); Xbox free demonstrates intended non-escaping lifetime.
+- `Context queue`.
 
 ## Recommended single live entry, private verified clone
 
@@ -27,4 +27,4 @@ Local Python prototype on actual supplied DLL generated 1411-byte clone + stub f
 
 Next experimental gate: implement production C++ allocator, wrapper/clone builder and one safe startup installation; actual x86 native test for normal ABI/stack balance, heap alignment, exact data, forced OOM/invalid count, concurrent/nested ownership, exception unwind and no leak, synthetic unknown version rejection. Test both queued/immediate modes, original ordinary model + EKU, actual decal hit and cleanup logs, high-vertex repeat stress, full process restart with CAF disabled/enabled. LDB keep unchanged. Need L4N exact DLL or actual live code verification; no claim of general high-poly crash cure.
 
-**Provenance:** This research consulted a potentially unauthorized L4D2 engine source mirror.
+**Provenance note:** Historical research in this document consulted a potentially unauthorized L4D2 source mirror. Direct access links have been removed to avoid further distribution; conclusions remain subject to independent verification using authorized sources.
