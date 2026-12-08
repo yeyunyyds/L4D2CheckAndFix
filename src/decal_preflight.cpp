@@ -3,6 +3,7 @@
 #include "decal_diff.hpp"
 #include "decal_scope.hpp"
 #include "decal_render_scope.hpp"
+#include "decal_cache_route_native.hpp"
 #include "decal_entry.hpp"
 #include "decal_scratch.hpp"
 #include "studio_log.hpp"
@@ -55,7 +56,7 @@ bool load_file(HMODULE module,Buffer& raw,DWORD size) noexcept {
         && ReadFile(file.h,raw.p,size,&got,nullptr) && got==size;
 }
 void log(const char* s) noexcept {caf_studio::logDiagnostic(s,true);}
-volatile LONG observed=0, launched=0, active_mode=0, render_audit_mode=0;
+volatile LONG observed=0, launched=0, active_mode=0, render_audit_mode=0, render_fix_mode=0;
 void log_l4n() noexcept {
     Module mod(L"left4neko.dll");
     if(!mod.h){log("decal_preflight l4n=missing");return;}
@@ -82,7 +83,8 @@ bool executable_address(std::uint32_t address,void*) noexcept {
     return p==PAGE_EXECUTE || p==PAGE_EXECUTE_READ ||
            p==PAGE_EXECUTE_READWRITE || p==PAGE_EXECUTE_WRITECOPY;
 }
-bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noexcept {
+bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original,
+                    RenderOriginal* render_original) noexcept {
     // Only reached after exact disk hash; still bound all reads.
     const auto* dos=reinterpret_cast<const IMAGE_DOS_HEADER*>(raw);
     if(dos->e_magic!=IMAGE_DOS_SIGNATURE || dos->e_lfanew<64 ||
@@ -166,7 +168,7 @@ bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noe
             report.near_target_bytes,scope.detours,scope.ok?"scoped_accept":"reject");
         log(line);
     }
-    if(InterlockedCompareExchange(&render_audit_mode,0,0)) {
+    if(render_original || InterlockedCompareExchange(&render_audit_mode,0,0)) {
         const auto render=audit_render_scope(expected.p,liveText.p,
             text->VirtualAddress,text->SizeOfRawData,
             static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(mod)));
@@ -175,6 +177,13 @@ bool relocated_text(HMODULE mod,const unsigned char* raw,Original& original) noe
             "decal_render_scope status=%s reason=%s failure_rva=0x%lx read_only=1",
             render.verified?"verified":"rejected",render.reason,render.failure_rva);
         log(line);
+        if(render_original && !render.verified) return false;
+        if(render_original) {
+            const auto* verified=expected.p+render_begin_rva-text->VirtualAddress;
+            if(!read(base+render_begin_rva,render_original->data(),render_original->size()) ||
+                std::memcmp(render_original->data(),verified,render_original->size()))
+                return false;
+        }
     }
     if(!scope.ok){
         log("decal_preflight status=live_code_rejected scoped_audit=failed");
@@ -197,7 +206,8 @@ void run_checks() noexcept {
     if(!module.h){log("decal_preflight status=module_disappeared no_retry=1");return;}
     // Only active experiments need a bounded stabilization window. No polling
     // after this worker completes; final identity checks follow this observation.
-    if(InterlockedCompareExchange(&active_mode,0,0)){
+    if(InterlockedCompareExchange(&active_mode,0,0) ||
+       InterlockedCompareExchange(&render_fix_mode,0,0)){
         const auto stability=observe_startup_threads();
         sprintf_s(line,"decal_fix event=startup_thread_stability result=%s samples=%u changes=%u threads=%u elapsed_ms=%llu",
             stability.reason,stability.samples,stability.changes,stability.threads,
@@ -215,7 +225,9 @@ void run_checks() noexcept {
     sprintf_s(line,"decal_preflight studio_sha256=%s",hash);log(line);
     if(strcmp(hash,expected_hash)){log("decal_preflight status=unknown_identity");return;}
     Original original{};
-    if(!relocated_text(module.h,raw.p,original)){log("decal_preflight status=live_code_rejected");return;}
+    RenderOriginal render_original{};
+    const bool renderfix=InterlockedCompareExchange(&render_fix_mode,0,0)!=0;
+    if(!relocated_text(module.h,raw.p,original,renderfix?&render_original:nullptr)){log("decal_preflight status=live_code_rejected");return;}
     Buffer candidate(4096); Code code{};
     if(!candidate.p || !build_clone(original,static_cast<DWORD>(reinterpret_cast<uintptr_t>(module.h)),
         static_cast<DWORD>(reinterpret_cast<uintptr_t>(candidate.p)),
@@ -228,7 +240,8 @@ void run_checks() noexcept {
        !FlushInstructionCache(GetCurrentProcess(),candidate.p,code.size())){
         log("decal_preflight status=rx_rejected");return;
     }
-    if(!InterlockedCompareExchange(&active_mode,0,0)){
+    const bool addfix=InterlockedCompareExchange(&active_mode,0,0)!=0;
+    if(!addfix && !renderfix){
         log("decal_preflight status=ready mode=verified_read_only no_entry_patch=1");
         return;
     }
@@ -240,6 +253,7 @@ void run_checks() noexcept {
          reinterpret_cast<LPCWSTR>(module.h),&pinned) || pinned!=module.h){
         log("decal_fix status=rejected reason=module_pin_failed");return;
     }
+    if(addfix) {
     const auto result=install_entry(reinterpret_cast<unsigned char*>(module.h)+begin_rva,
          original,reinterpret_cast<Clone>(candidate.p));
     if(result.retain_clone) candidate.p=nullptr; // clone may have been reached, even during rollback
@@ -248,6 +262,35 @@ void run_checks() noexcept {
         result.result==InstallResult::installed_warning?"installed_warning":"rejected",
         result.reason,result.threads,result.retain_clone?1u:0u);
     log(line);
+    }
+#ifdef CAF_DECAL_RENDER_FIX
+    if(renderfix) {
+        Buffer render_candidate(4096);RenderCode render_code{};
+        const auto base=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(module.h));
+        const auto candidate_va=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(render_candidate.p));
+        const auto guard_va=static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&native_cache_route_guard));
+        if(!render_candidate.p || !build_render_clone(render_original,base,candidate_va,
+                                                     guard_va,render_code)) {
+            log("decal_render status=rejected reason=clone_failed");return;
+        }
+        std::memcpy(render_candidate.p,render_code.data(),render_code.size());
+        DWORD previous=0;
+        if(!VirtualProtect(render_candidate.p,4096,PAGE_EXECUTE_READ,&previous) ||
+           !FlushInstructionCache(GetCurrentProcess(),render_candidate.p,render_code.size())) {
+            log("decal_render status=rejected reason=clone_rx_failed");return;
+        }
+        const auto result=install_render_entry(
+            reinterpret_cast<unsigned char*>(module.h)+render_begin_rva,
+            render_original,reinterpret_cast<DrawMultiBoneClone>(render_candidate.p));
+        if(result.retain_clone) render_candidate.p=nullptr;
+        sprintf_s(line,
+            "decal_render status=%s reason=%s threads=%u retain_clone=%u entry=0x4fa0",
+            result.result==InstallResult::installed?"installed":
+            result.result==InstallResult::installed_warning?"installed_warning":"rejected",
+            result.reason,result.threads,result.retain_clone?1u:0u);
+        log(line);
+    }
+#endif
 }
 DWORD WINAPI worker(void*) noexcept {
     log("decal_preflight event=worker_begin version=0.5.1");
@@ -275,6 +318,9 @@ void schedule_if_ready() noexcept {
 void set_active(bool active) noexcept {InterlockedExchange(&active_mode,active?1:0);}
 void set_render_audit(bool active) noexcept {
     InterlockedExchange(&render_audit_mode,active?1:0);
+}
+void set_render_fix(bool active) noexcept {
+    InterlockedExchange(&render_fix_mode,active?1:0);
 }
 void observe_module(HMODULE module) noexcept {
     if(!module || module!=GetModuleHandleW(L"studiorender.dll")) return;
