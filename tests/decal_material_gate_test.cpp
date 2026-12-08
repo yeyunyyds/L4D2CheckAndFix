@@ -51,5 +51,18 @@ int main(){
     assert(validate_decal_material({md.data(),md.size()},{{lv.data(),lv.size()},0,2,1}).reason==DecalMaterialFailure::bad_list);
     assert(validate_decal_material({md.data(),md.size()},{{lv.data(),lv.size()},0,0,2}).reason==DecalMaterialFailure::bad_list);
     assert(run().valid());
+    // Optional pose-space contract: every referenced bone matrix must be
+    // finite, not merely within the studiohdr_t bone index bounds.
+    std::vector<unsigned char> pose(64*48);
+    auto run_pose=[&](){return validate_decal_material(
+        {md.data(),md.size()},{{lv.data(),lv.size()},0,2,2},
+        {pose.data(),pose.size()});};
+    assert(run_pose().valid());
+    putfloat(pose,3*48+8,std::numeric_limits<float>::infinity());
+    assert(run_pose().reason==DecalMaterialFailure::bad_number);
+    putfloat(pose,3*48+8,0.0f);
+    assert(validate_decal_material({md.data(),md.size()},
+        {{lv.data(),lv.size()},0,2,2},
+        {pose.data(),12}).reason==DecalMaterialFailure::bad_studio);
     std::puts("Offline packed material preflight: tuple, vertex, bone, nonfinite, cycle and capacity passed");
 }
