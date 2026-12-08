@@ -34,11 +34,16 @@ bool path(wchar_t* output,DWORD cap,const wchar_t* filename) noexcept {
     return true;
 }
 BOOL CALLBACK start(PINIT_ONCE,PVOID,PVOID*) {
-    path(s_ini,static_cast<DWORD>(std::size(s_ini)),L"L4D2CheckAndFix.ini");
+    if(!path(s_ini,static_cast<DWORD>(std::size(s_ini)),L"L4D2CheckAndFix.ini")) {
+        s_ini[0]=L'\0';
+        OutputDebugStringA("[CAF] config path unavailable; using built-in defaults\n");
+    }
     wchar_t logPath[32768]{};
     if(path(logPath,static_cast<DWORD>(std::size(logPath)),L"L4D2CheckAndFix.log"))
         s_log=CreateFileW(logPath,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,
                            nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(s_log==INVALID_HANDLE_VALUE)
+        OutputDebugStringA("[CAF] log file unavailable; debugger output only\n");
     return TRUE;
 }
 struct File {
@@ -106,6 +111,7 @@ void log(const char* text) noexcept {
 }
 void flush() noexcept {
     const DWORD err=GetLastError();
+    initialize();
     AcquireSRWLockExclusive(&s_logLock);
     if(s_log!=INVALID_HANDLE_VALUE)FlushFileBuffers(s_log);
     ReleaseSRWLockExclusive(&s_logLock);
