@@ -85,3 +85,27 @@ entry wrapper**.
 merge for this branch of render protection. Runtime v0.5.1 retains its
 existing AddDecal heap migration. This report does not equate potential
 cache-capacity overflow with observed root cause of the null pointer.
+
+## Native clone build gate (2026-12-08)
+
+The offline Python instruction model has now been ported into
+[`src/decal_render_clone.hpp`](../src/decal_render_clone.hpp).
+It constructs the 647-byte x86 private clone, validating the original
+prologue, 8-byte pre-cache window, five exact original CALL destinations,
+one relocated absolute address, and original return opcode. It emits the
+47-byte dispatch stub with aligned scratch and relocates all five native
+CALL sites. A rejected input leaves its output buffer untouched.
+
+[`tests/decal_render_clone_native.cpp`](../tests/decal_render_clone_native.cpp)
+performs two independent tests: static relocation to synthetic module,
+clone, and guard addresses; and execution of the clone in a private RX page,
+using an x86 synthetic function that implements only the setup and returns.
+The latter calls a real `__stdcall` mock guard, verifies its three argument
+positions and performs native `__thiscall` forwarding with balanced
+`ret 12`. Both cached and direct branches execute; the direct branch
+returns success only if the temporary pointer is 16-byte aligned. No game
+DLL is loaded and no live engine memory is modified.
+
+This remains a *code-generation component*, not a live installer. The
+new test is integrated into the **existing** Windows native job, with no
+new matrix or parallel build.
