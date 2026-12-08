@@ -66,7 +66,8 @@ inline bool add_offset(DecalByteSpan span,std::size_t base,std::int32_t delta,
 // pose matrices, cached render dictionary, or concurrent engine mutations.
 // 0xfffe is the largest allowed 16-bit linked list slot; 0xffff is sentinel.
 inline DecalMaterialVerdict validate_decal_material(DecalByteSpan mdl,
-                                                     DecalNodeSpan list) noexcept {
+                                                     DecalNodeSpan list,
+                                                     DecalByteSpan pose = {}) noexcept {
     using namespace material_detail;
     const auto bad=[](DecalMaterialFailure why,std::uint32_t n) noexcept {
         return DecalMaterialVerdict{why,n};
@@ -79,7 +80,9 @@ inline DecalMaterialVerdict validate_decal_material(DecalByteSpan mdl,
     const std::uint32_t bone_count=u32(mdl,156);
     const std::uint32_t body_count=u32(mdl,232), body_array=u32(mdl,236);
     if(bone_count==0 || bone_count>max_studio_bones || body_count==0 ||
-       body_count>max_bodyparts || !range(mdl,body_array,
+       body_count>max_bodyparts ||
+       (pose.bytes && !range(pose,0,static_cast<std::size_t>(bone_count)*48)) ||
+       !range(mdl,body_array,
                 static_cast<std::size_t>(body_count)*body_bytes))
         return bad(DecalMaterialFailure::bad_studio,0);
     if(list.count==0 || list.capacity==0 || list.count>list.capacity ||
@@ -121,6 +124,12 @@ inline DecalMaterialVerdict validate_decal_material(DecalByteSpan mdl,
                 return bad(DecalMaterialFailure::bad_bone,i);
             if(!std::isfinite(f32(list.nodes,off+32+j*4)))
                 return bad(DecalMaterialFailure::bad_number,i);
+            if(pose.bytes) {
+                const auto transform=static_cast<std::size_t>(bone)*48;
+                for(unsigned k=0;k<12;++k)
+                    if(!std::isfinite(f32(pose,transform+k*4)))
+                        return bad(DecalMaterialFailure::bad_number,i);
+            }
         }
         for(unsigned j=0;j<6;++j) {
             if(!std::isfinite(f32(list.nodes,off+j*4)))
