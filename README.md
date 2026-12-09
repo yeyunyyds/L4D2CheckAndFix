@@ -41,7 +41,7 @@ Do not enable fixes just because the same DLL appears in a crash. Find the **fau
 - For the recorded physics signature, the two guards address different stages of the same investigated crash chain. The causal relationship is not fully proven. HullGuard only protects the specific empty-list case; neither guard fixes arbitrary physics crashes.
 - For Decal, the master switch and the selected subfeature must both be enabled. If both recorded crash types occur, both fixes may be selected. `RenderAudit` is optional and not required to enable RenderFix.
 - For StudioModel diagnostics, disable the corresponding LDB StudioModel diagnostics first if present. This does not repair model loading failures.
-- StudioLODGuard only covers the verified static-prop batch entry. It does not repair failed model loading. An invalid batch is not rendered, possibly leaving invisible geometry with collision intact. It checks the target instructions and original vtable pointer before installation and refuses unexpected layouts. This experimental change has not been compiled or verified in-game.
+- StudioLODGuard only covers the verified static-prop batch entry. It does not repair failed model loading. An invalid batch is not rendered, possibly leaving invisible geometry with collision intact. It checks the target instructions and original vtable pointer before installation and refuses unexpected layouts. This experimental change has been compiled and tested with x86 synthetic fixtures but has not been verified in-game.
 - Offsets refer to the original investigated x86 binary builds, not absolute addresses, and may change after game updates. Do not assume a nearby or different offset is equivalent. If no signature matches, leave the fixes off and report the complete crash information.
 - Fully restart the game after each change. Recheck the CAF log for installation status and actual hits; an installed module alone is not proof of crash prevention. Test locally/offline and compare recurrence of the same signature under comparable conditions.
 
@@ -49,7 +49,7 @@ Research evidence: [bone cache and physics crash records](https://github.com/yey
 
 ## Validation status and limitations
 
-- The unified Windows x86 build on main has passed CI. The experimental StudioLODGuard changes have not yet been compiled, exercised by CI, or verified in-game.
+- The unified Windows x86 build on main has passed CI. The experimental StudioLODGuard Windows x86 policy/ABI tests and full plugin build also passed [this CI run](https://github.com/yeyunyyds/L4D2CheckAndFix/actions/runs/48423323611). A final unreadable-pointer regression test was added afterward; gameplay behavior and long-term compatibility remain unverified.
 - Integrated Decal runtime logs demonstrate large-model heap allocations and render-path activity, including the 174,593-vertex workload. The maintainer also observed visible character blood decals with RenderFix enabled. This is preliminary evidence, not a controlled visual equivalence test or proof of long-term stability.
 - Some modules protect a specific failure path without resolving its underlying cause.
 - Unknown game builds or detected conflicts may prevent installation. Internal conflict tracking cannot establish compatibility with all third-party plugins.
