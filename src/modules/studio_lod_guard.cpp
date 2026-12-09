@@ -59,7 +59,8 @@ Reason inspect(const void* drawInfo, DrawInfoPrefix& info, HardwarePrefix& hardw
 }
 
 void modelName(std::uint32_t studioHdr, char (&output)[65]) noexcept {
-    std::strcpy(output, "-");
+    output[0] = '-';
+    output[1] = 0;
     if (!studioHdr) return;
     struct Header {
         std::uint32_t magic;
