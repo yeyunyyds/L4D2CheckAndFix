@@ -199,7 +199,9 @@ void semantics() {
     assert(strcmp(studio_model::active()->name, outer.name) == 0);
   }
   assert(!studio_model::active());
-  setSlot(table, reinterpret_cast<void*>(original)); assert(VirtualFree(table, 0, MEM_RELEASE));
+  setSlot(table, reinterpret_cast<void*>(original));
+  // Keep the claimed test slot reserved until process exit: a later fixture
+  // must never reuse the same virtual address as an earlier ownership claim.
   puts("studio semantics: paired begin/end on true/false returns, recent snapshot, nested, threads, bounded names, x86 ABI, LastError, C++ and SEH unwind passed");
 }
 void faults() {
