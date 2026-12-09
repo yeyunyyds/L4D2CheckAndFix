@@ -169,7 +169,7 @@ bool replaceSlot(void** slot, DrawFunction original) noexcept {
 }
 } // namespace
 
-void configure(bool enabled, bool) noexcept { s_enabled = enabled; }
+void configure(bool enabled) noexcept { s_enabled = enabled; }
 
 bool tryInstall(HMODULE module) noexcept {
     if (!s_enabled || !module || module != GetModuleHandleW(L"studiorender.dll")) return false;
