@@ -7,6 +7,10 @@
 namespace caf_studio {
 namespace {
 PVOID s_observer = nullptr;
+#ifdef L4D2_STUDIO_TEST
+// Unit-test-only capture sink. Production logging is always managed by core.
+HANDLE s_testLog = INVALID_HANDLE_VALUE;
+#endif
 thread_local bool s_reporting = false;
 void writeLine(const char* message) noexcept {
     SYSTEMTIME now{};
@@ -16,7 +20,15 @@ void writeLine(const char* message) noexcept {
         "[CAF] utc=%04u-%02u-%02uT%02u:%02u:%02u.%03uZ pid=%lu tid=%lu %s\n",
         now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
         now.wSecond, now.wMilliseconds, GetCurrentProcessId(), GetCurrentThreadId(), message);
-    if(n>0)caf_core::log(line);
+    if(n>0) {
+        caf_core::log(line);
+#ifdef L4D2_STUDIO_TEST
+        if(s_testLog != INVALID_HANDLE_VALUE) {
+            DWORD written=0;
+            WriteFile(s_testLog,line,static_cast<DWORD>(n),&written,nullptr);
+        }
+#endif
+    }
 }
 // No exception recovery, stack walk, memory reads from game objects, or flush here.
 // TLS was copied before the original LoadModel call. First-chance AVs can be handled.
@@ -44,7 +56,13 @@ LONG CALLBACK observe(EXCEPTION_POINTERS* p) noexcept {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 }
-void setLogFile(HANDLE) noexcept { /* legacy API: shared core logger owns the file */ }
+void setLogFile(HANDLE handle) noexcept {
+#ifdef L4D2_STUDIO_TEST
+    s_testLog = handle;
+#else
+    (void)handle; // Production uses the shared core logger.
+#endif
+}
 void logDiagnostic(const char* message,bool flush) noexcept {
     const DWORD error=GetLastError();
     writeLine(message);
