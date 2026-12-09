@@ -57,13 +57,13 @@ jobs:
           build\studio_model_native.exe
           if errorlevel 1 exit /b 1
           rem StudioLOD preflight policy and native x86 vtable regression
-          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT tests\\studio_lod_policy_test.cpp /Fe:build\\studio_lod_policy_test.exe
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT tests\studio_lod_policy_test.cpp /Fe:build\studio_lod_policy_test.exe
           if errorlevel 1 exit /b 1
-          build\\studio_lod_policy_test.exe
+          build\studio_lod_policy_test.exe
           if errorlevel 1 exit /b 1
-          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_STUDIO_LOD_TEST /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\\studio_lod_native.cpp src\\modules\\studio_lod_guard.cpp src\\studio_log.cpp src\\studio_model_context.cpp src\\core\\runtime.cpp /Fe:build\\studio_lod_native.exe /link bcrypt.lib
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_STUDIO_LOD_TEST /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\studio_lod_native.cpp src\modules\studio_lod_guard.cpp src\studio_log.cpp src\studio_model_context.cpp src\core\runtime.cpp /Fe:build\studio_lod_native.exe /link bcrypt.lib
           if errorlevel 1 exit /b 1
-          build\\studio_lod_native.exe
+          build\studio_lod_native.exe
           if errorlevel 1 exit /b 1
           rem Decal v0.6.1 regression suite
           cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /I src/modules/decal tests\decal_cache_budget_test.cpp /Fe:build\decal_cache_budget_test.exe
