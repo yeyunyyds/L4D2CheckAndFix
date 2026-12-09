@@ -4,6 +4,7 @@
 #include "../core/runtime.hpp"
 #include "../weapon_hull_guard.hpp"
 #include "../studio_model_diagnostics.h"
+#include "studio_lod_guard.hpp"
 #include "../studio_log.hpp"
 #include <cstring>
 namespace caf_modules {
@@ -13,6 +14,7 @@ Module bone{"BoneCacheGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module weapon{"WeaponTeleport",static_cast<LONG>(caf_core::State::waiting)};
 Module hull{"IVPHullGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module studio{"StudioModel",static_cast<LONG>(caf_core::State::waiting)};
+Module lod{"StudioLODGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module decal{"Decal",static_cast<LONG>(caf_core::State::waiting)};
 INIT_ONCE once=INIT_ONCE_STATIC_INIT;
 BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
@@ -21,11 +23,13 @@ BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     const bool a=caf_core::setting(L"WeaponHull",L"TransformGuard",false);
     const bool h=caf_core::setting(L"WeaponHull",L"HullGuard",false);
     const bool s=caf_core::setting(L"StudioModel",L"Enabled",false);
+    const bool l=caf_core::setting(L"StudioLODGuard",L"Enabled",false);
     const bool d=caf_core::setting(L"Decal",L"Enabled",false);
     if(!b)caf_core::disable(bone);
     if(!a)caf_core::disable(weapon);
     if(!h)caf_core::disable(hull);
     if(!s)caf_core::disable(studio);
+    if(!l)caf_core::disable(lod);
     if(!d)caf_core::disable(decal);
     if(d) {
         const bool add=caf_core::setting(L"Decal",L"ActiveFix",false);
@@ -35,6 +39,7 @@ BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     }
     weapon_hull::configure(a,h,caf_core::log);
     studio_model::configure(s);
+    studio_lod_guard::configure(l);
     caf_studio::logDiagnostic(s?"studio_model config=enabled":"studio_model config=disabled");
     return TRUE;
 }
@@ -82,20 +87,24 @@ void onModuleLoaded(const char* name,HMODULE handle) noexcept {
             studio_model::tryInstall();
             return studio_model::installed();
         });
+        execute(lod,[&](){return studio_lod_guard::tryInstall(handle);});
     }
 }
 void onGameLaunch() noexcept {
     initialize();
     // Studio VTable replacement retains the original launch-time check.
     // Do not install server or vphysics inline patches from here.
-    if(GetModuleHandleW(L"studiorender.dll"))
+    if(HMODULE render=GetModuleHandleW(L"studiorender.dll")) {
         execute(studio,[](){studio_model::tryInstall();return studio_model::installed();});
+        execute(lod,[&](){return studio_lod_guard::tryInstall(render);});
+    }
     caf_decal::preflight();
     weapon_hull::reportLaunch();
     caf_core::report(bone);
     caf_core::report(weapon);
     caf_core::report(hull);
     caf_core::report(studio);
+    caf_core::report(lod);
     caf_core::report(decal);
 }
 }
