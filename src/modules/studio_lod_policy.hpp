@@ -4,8 +4,7 @@
 #include <cstddef>
 
 namespace caf_studio_lod {
-// Audited x86 DrawModelInfo_t and studiohwdata_t prefixes.
-// These layouts are checked against two user-supplied Valve StudioRender binaries.
+// Verified x86 draw and hardware data prefixes.
 struct DrawInfoPrefix {
     std::uint32_t studioHdr;
     std::uint32_t hardwareData;
