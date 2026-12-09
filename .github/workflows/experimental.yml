@@ -1,7 +1,7 @@
 name: Windows x86 build
 on:
   push:
-    branches: ['experimental/framework-v2', 'main']
+    branches: ['experimental/framework-v2', 'experimental/studio-lod-guard', 'main']
   workflow_dispatch:
 permissions:
   contents: read
