@@ -75,6 +75,11 @@ int main() {
     call(&info, 1);
     assert(fixture.calls == 1);
 
+    info.hardwareData = 1;
+    SetLastError(0x2468);
+    call(&info, 1);
+    assert(fixture.calls == 1 && GetLastError() == 0x2468);
+
     info.hardwareData = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&hw));
     call(reinterpret_cast<const void*>(1), 1);
     assert(fixture.calls == 1);
