@@ -44,7 +44,8 @@ bool copyReadable(const void* source, void* destination, SIZE_T size) noexcept {
         if (!source) return false;
         std::memcpy(destination, source, size);
         return true;
-    } __except(EXCEPTION_EXECUTE_HANDLER) {
+    } __except(GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION
+               ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
         return false;
     }
 }
