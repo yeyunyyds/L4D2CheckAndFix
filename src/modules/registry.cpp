@@ -1,3 +1,4 @@
+#include "world_decal.hpp"
 #include "registry.hpp"
 #include "bone_cache_guard.hpp"
 #include "decal/decal_preflight.hpp"
@@ -15,6 +16,8 @@ Module weapon{"WeaponTeleport",static_cast<LONG>(caf_core::State::waiting)};
 Module hull{"IVPHullGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module studio{"StudioModel",static_cast<LONG>(caf_core::State::waiting)};
 Module lod{"StudioLODGuard",static_cast<LONG>(caf_core::State::waiting)};
+Module surface{"SurfaceDecalGuard",static_cast<LONG>(caf_core::State::waiting)};
+Module displacement{"DisplacementDecalGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module decal{"Decal",static_cast<LONG>(caf_core::State::waiting)};
 INIT_ONCE once=INIT_ONCE_STATIC_INIT;
 BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
@@ -25,6 +28,8 @@ BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     const bool s=caf_core::setting(L"StudioModel",L"Enabled",false);
     const bool l=caf_core::setting(L"StudioLODGuard",L"Enabled",false);
     const bool d=caf_core::setting(L"Decal",L"Enabled",false);
+    if(!caf_core::setting(L"SurfaceDecalGuard",L"Enabled",false))caf_core::disable(surface);
+    if(!caf_core::setting(L"DisplacementDecalGuard",L"Enabled",false))caf_core::disable(displacement);
     if(!b)caf_core::disable(bone);
     if(!a)caf_core::disable(weapon);
     if(!h)caf_core::disable(hull);
@@ -98,6 +103,12 @@ void onGameLaunch() noexcept {
         execute(studio,[](){studio_model::tryInstall();return studio_model::installed();});
         execute(lod,[&](){return studio_lod_guard::tryInstall(render);});
     }
+    if(HMODULE engine=GetModuleHandleW(L"engine.dll")) {
+        execute(surface,[&](){return world_decal::install(engine,false);});
+        execute(displacement,[&](){return world_decal::install(engine,true);});
+    }
+    caf_core::report(surface);
+    caf_core::report(displacement);
     caf_decal::preflight();
     weapon_hull::reportLaunch();
     caf_core::report(bone);

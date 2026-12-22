@@ -1,7 +1,7 @@
 name: Windows x86 build
 on:
   push:
-    branches: ['experimental/framework-v2', 'experimental/studio-lod-guard', 'main']
+    branches: ['experimental/framework-v2', 'experimental/studio-lod-guard', 'main', 'release/caf-1.1.0']
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,6 +57,10 @@ jobs:
           build\studio_model_native.exe
           if not "%errorlevel%"=="0" exit /b 1
           rem StudioLOD preflight policy and native x86 vtable regression
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\world_decal_native.cpp src\core\runtime.cpp /Fe:build\world_decal_native.exe /link bcrypt.lib
+          if errorlevel 1 exit /b 1
+          build\world_decal_native.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /std:c++17 /EHsc /O2 /W4 /MT tests\studio_lod_policy_test.cpp /Fe:build\studio_lod_policy_test.exe
           if not "%errorlevel%"=="0" exit /b 1
           build\studio_lod_policy_test.exe
@@ -102,7 +106,7 @@ jobs:
           if not "%errorlevel%"=="0" exit /b 1
           build\decal_render_entry_native.exe
           if not "%errorlevel%"=="0" exit /b 1
-          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_DECAL_RENDER_FIX /DNOMINMAX /DWIN32_LEAN_AND_MEAN /LD /I vendor /I src src\plugin.cpp src\core\runtime.cpp src\modules\registry.cpp src\modules\studio_lod_guard.cpp src\modules\bone_cache_guard.cpp src\weapon_hull_guard.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp src\modules\decal\decal_preflight.cpp src\modules\decal\decal_entry.cpp src\modules\decal\decal_scratch.cpp src\modules\decal\decal_material_gate_native.cpp src\modules\decal\decal_cache_route_native.cpp src\modules\decal\decal_render_wrapper.cpp /link /OUT:build\L4D2CheckAndFix.dll /DEF:src\L4D2CheckAndFix.def bcrypt.lib
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DCAF_DECAL_RENDER_FIX /DNOMINMAX /DWIN32_LEAN_AND_MEAN /LD /I vendor /I src src\plugin.cpp src\core\runtime.cpp src\modules\registry.cpp src\modules\world_decal.cpp src\modules\studio_lod_guard.cpp src\modules\bone_cache_guard.cpp src\weapon_hull_guard.cpp src\studio_model_context.cpp src\studio_model_diagnostics.cpp src\studio_log.cpp src\modules\decal\decal_preflight.cpp src\modules\decal\decal_entry.cpp src\modules\decal\decal_scratch.cpp src\modules\decal\decal_material_gate_native.cpp src\modules\decal\decal_cache_route_native.cpp src\modules\decal\decal_render_wrapper.cpp /link /OUT:build\L4D2CheckAndFix.dll /DEF:src\L4D2CheckAndFix.def bcrypt.lib
           if not "%errorlevel%"=="0" exit /b 1
           dumpbin /exports build\L4D2CheckAndFix.dll
       - name: Stage installer
@@ -114,12 +118,12 @@ jobs:
           Copy-Item README.md build/package/
       - uses: actions/upload-artifact@v4
         with:
-          name: L4D2CheckAndFix-v1.0.0-x86
+          name: L4D2CheckAndFix-v1.1.0-x86
           path: build/package/
           if-no-files-found: error
 
-  release_v1_0_0:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v1.0.0'
+  release_v1_1_0:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v1.1.0'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -127,7 +131,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: L4D2CheckAndFix-v1.0.0-x86
+          name: L4D2CheckAndFix-v1.1.0-x86
           path: package
       - name: Package and publish verified build
         env:
@@ -142,15 +146,20 @@ jobs:
             echo "A release setting is unexpectedly enabled"
             exit 1
           fi
-          if gh release view v1.0.0 >/dev/null 2>&1; then
+          if gh release view v1.1.0 >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite"
             exit 1
           fi
-          (cd package && zip -q -r ../L4D2CheckAndFix-v1.0.0-x86.zip .)
-          sha256sum L4D2CheckAndFix-v1.0.0-x86.zip > L4D2CheckAndFix-v1.0.0-x86.zip.sha256
+          (cd package && zip -q -r ../L4D2CheckAndFix-v1.1.0-x86.zip .)
+          sha256sum L4D2CheckAndFix-v1.1.0-x86.zip > L4D2CheckAndFix-v1.1.0-x86.zip.sha256
           cat > release-notes.md <<'NOTES'
-          First public release of L4D2CheckAndFix, a modular L4N x86 stability repair and diagnostics plugin for local/offline Left 4 Dead 2.
+          L4D2CheckAndFix v1.1.0, a modular L4N x86 stability repair and diagnostics plugin for local/offline Left 4 Dead 2.
 
+          - Three independent opt-in guards. Set Enabled=1 in the matching section and restart.
+          - StudioLODGuard skips invalid static prop LOD batches (studiorender.dll+0x66925).
+          - SurfaceDecalGuard skips null surface transitions (engine.dll+0x10216E).
+          - DisplacementDecalGuard starts a new terrain mesh before flushing (engine.dll+0xB63D7).
+          - These three guards have synthetic test coverage. In-game validation is pending. Skipped props or decals may be invisible.
           - Bone-cache release crash protection.
           - Targeted weapon transform and IVP hull-list guards.
           - High-vertex decal stack-overflow and decal rendering repairs.
@@ -159,8 +168,8 @@ jobs:
 
           Extract the ZIP into the game root with L4N installed. Restart the game after configuration changes.
 
-          Validation: Windows x86 build and regression tests, with preliminary local gameplay evidence. Not a universal crash fix; long-term compatibility is not established.
+          Validation: Windows x86 build and regression tests. Not a universal crash fix; long-term compatibility is not established.
 
           VAC: To the maintainer's knowledge, no attributable VAC ban cases have been reported to date. This does not establish VAC safety. Not certified by Valve; no guarantee against detection or bans. Intended for local/offline use.
           NOTES
-          gh release create v1.0.0 L4D2CheckAndFix-v1.0.0-x86.zip L4D2CheckAndFix-v1.0.0-x86.zip.sha256 --target "$GITHUB_SHA" --title "L4D2CheckAndFix v1.0.0" --notes-file release-notes.md --latest
+          gh release create v1.1.0 L4D2CheckAndFix-v1.1.0-x86.zip L4D2CheckAndFix-v1.1.0-x86.zip.sha256 --target "$GITHUB_SHA" --title "L4D2CheckAndFix v1.1.0" --notes-file release-notes.md --latest

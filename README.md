@@ -2,7 +2,7 @@
 
 An L4N x86 plugin for Left 4 Dead 2 that provides targeted engine stability fixes and optional crash diagnostics in a single DLL. Its goal is to prevent specific known crashes while preserving normal game behavior wherever possible.
 
-**Version 1.0.0.** The first public release is intended for local/offline use. See [architecture](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/main/docs/architecture.md) and [Decal integration notes](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/main/docs/DECAL-V061-FRAMEWORK-INTEGRATION.md).
+**Version 1.1.0.** This release is intended for local/offline use. See [architecture](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/main/docs/architecture.md) and [Decal integration notes](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/main/docs/DECAL-V061-FRAMEWORK-INTEGRATION.md).
 
 ## VAC and online use / VAC 与联机使用声明
 
@@ -18,7 +18,9 @@ An L4N x86 plugin for Left 4 Dead 2 that provides targeted engine stability fixe
 | WeaponTeleport | Guard against invalid weapon physics transforms | Disabled |
 | IVPHullGuard | Guard against a specific empty physics hull-list condition; bounded diagnostics | Disabled |
 | StudioModel | Optional model-load fault diagnostics | Disabled |
-| StudioLODGuard (experimental branch only) | Skip invalid static-prop draw batches with unusable hardware LOD data | Disabled |
+| SurfaceDecalGuard | Skip a null world surface transition | Disabled |
+| DisplacementDecalGuard | Initialize terrain decal mesh before flushing | Disabled |
+| StudioLODGuard | Skip invalid static-prop draw batches with unusable hardware LOD data | Disabled |
 | Decal | High-poly decal scratch-memory and rendering stability fixes | Disabled |
 
 All repairs, diagnostics and optional audits are disabled by default, including when the INI or an individual setting is missing. Enable only the feature matching a recurring crash report. The shared framework provides startup configuration, module status reporting, build identity checks, internal conflict tracking and a unified log. No original game DLL is distributed or modified on disk.
@@ -36,12 +38,16 @@ Do not enable fixes just because the same DLL appears in a crash. Find the **fau
 | `studiorender.dll+0x6E9F7`, exception `0xC00000FD`; supporting return `+0x6B03D` | Decal generation stack overflow, observed with a high-vertex model / 高面数模型贴花栈溢出 | `[Decal] Enabled` and `ActiveFix` |
 | `studiorender.dll+0x1415`, exception `0xC0000005`, read address `0x0` | Multibone decal cache fault during rendering / 人物贴花绘制缓存异常 | `[Decal] Enabled` and `RenderFix` |
 | Repeated crash during model loading with an unknown signature / 模型加载时反复崩溃但原因不明 | Need further evidence / 需要诊断 | `[StudioModel] Enabled` (diagnostics only / 仅诊断) |
-| `studiorender.dll+0x66925`, exception `0xC0000005`, read address `0xC` | Static-prop batch attempts to use a missing hardware LOD array / 静态物件绘制时 LOD 数组无效 | `[StudioLODGuard] Enabled` (experimental only / 仅实验分支) |
+| `engine.dll+0x10216E`, read 0x4 | 普通表面贴花空指针 | `[SurfaceDecalGuard] Enabled` |
+| `engine.dll+0xB63D7`, read 0x0 | 地形贴花未初始化批次 | `[DisplacementDecalGuard] Enabled` |
+| `studiorender.dll+0x66925`, exception `0xC0000005`, read address `0xC` | Static-prop batch attempts to use a missing hardware LOD array / 静态物件绘制时 LOD 数组无效 | `[StudioLODGuard] Enabled` |
 
 - For the recorded physics signature, the two guards address different stages of the same investigated crash chain. The causal relationship is not fully proven. HullGuard only protects the specific empty-list case; neither guard fixes arbitrary physics crashes.
 - For Decal, the master switch and the selected subfeature must both be enabled. If both recorded crash types occur, both fixes may be selected. `RenderAudit` is optional and not required to enable RenderFix.
 - For StudioModel diagnostics, disable the corresponding LDB StudioModel diagnostics first if present. This does not repair model loading failures.
-- StudioLODGuard only covers the verified static-prop batch entry. It does not repair failed model loading. An invalid batch is not rendered, possibly leaving invisible geometry with collision intact. It checks the target instructions and original vtable pointer before installation and refuses unexpected layouts. This experimental change has been compiled and tested with x86 synthetic fixtures but has not been verified in-game.
+- StudioLODGuard, SurfaceDecalGuard and DisplacementDecalGuard each use their own Enabled=1 switch. None requires [Decal]. Restart fully after editing. Check each module's status in the log.
+- Both world guards require the matching engine.dll disk SHA-256 (d451800729322f25bfc65d58a408edb4f4243a8ea8c26fabccbba4bc7ecc1db3) and live instruction windows at launch. Invalid surface transitions or out-of-budget terrain fragments may leave missing marks. The terrain guard addresses stale counts before Begin. Neither handles arbitrary dangling pointers. Gameplay validation is pending.
+- StudioLODGuard only covers the verified static-prop batch entry. It does not repair failed model loading. An invalid batch is not rendered, possibly leaving invisible geometry with collision intact. It checks the target instructions and original vtable pointer before installation and refuses unexpected layouts. This change has been compiled and tested with x86 synthetic fixtures but has not been verified in-game.
 - Offsets refer to the original investigated x86 binary builds, not absolute addresses, and may change after game updates. Do not assume a nearby or different offset is equivalent. If no signature matches, leave the fixes off and report the complete crash information.
 - Fully restart the game after each change. Recheck the CAF log for installation status and actual hits; an installed module alone is not proof of crash prevention. Test locally/offline and compare recurrence of the same signature under comparable conditions.
 
