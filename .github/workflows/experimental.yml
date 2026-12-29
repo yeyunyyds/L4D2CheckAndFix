@@ -121,14 +121,7 @@ jobs:
           Copy-Item config/L4D2CheckAndFix.ini build/package/bin/neko/plugins/
           Copy-Item README.md build/package/
           $ini = Get-Content config/L4D2CheckAndFix.ini
-          if ($ini -match '^\s*\w+\s*=\s*1\s*
-      - uses: actions/upload-artifact@v4
-        with:
-          name: L4D2CheckAndFix-v1.2.0-dev-diagnostics-x86
-          path: build/package/
-          if-no-files-found: error
-
-) { throw 'Nonzero default' }
+          if ($ini -match '^\s*\w+\s*=\s*1\s*$') { throw 'Nonzero default' }
           foreach ($key in 'FlexVertexProbe','DecalVertexProbe','DisplacementShadowProbe') {
             if (@($ini -match "^$key=0$").Count -ne 1) { throw "Invalid $key" }
           }
