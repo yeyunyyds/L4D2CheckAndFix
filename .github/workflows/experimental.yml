@@ -118,7 +118,7 @@ jobs:
           Copy-Item README.md build/package/
       - uses: actions/upload-artifact@v4
         with:
-          name: L4D2CheckAndFix-render-probes-x86
+          name: ${{ github.ref == 'refs/heads/experimental/render-guards' && 'L4D2CheckAndFix-render-probes-x86' || 'L4D2CheckAndFix-v1.1.0-x86' }}
           path: build/package/
           if-no-files-found: error
 
