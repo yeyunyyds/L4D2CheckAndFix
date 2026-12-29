@@ -1,7 +1,7 @@
 name: Windows x86 build
 on:
   push:
-    branches: ['experimental/render-guards', 'experimental/framework-v2', 'experimental/studio-lod-guard', 'main', 'release/caf-1.1.0']
+    branches: ['release/caf-1.2.0-prep', 'experimental/render-guards', 'main']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +16,10 @@ jobs:
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64
           if not "%errorlevel%"=="0" exit /b 1
           mkdir build
+          for %%T in (render_guard_policy_test render_guard_adapter_test) do (
+            cl /nologo /std:c++17 /EHsc /W4 /MT tests\%%T.cpp /Fe:build\%%T.exe || exit /b 1
+            build\%%T.exe || exit /b 1
+          )
           cl /nologo /std:c++17 /EHsc /W4 /MT /I src tests\guard_test.cpp /Fe:build\guard_test.exe
           if not "%errorlevel%"=="0" exit /b 1
           build\guard_test.exe
@@ -116,60 +120,27 @@ jobs:
           Copy-Item build/L4D2CheckAndFix.dll build/package/bin/neko/plugins/
           Copy-Item config/L4D2CheckAndFix.ini build/package/bin/neko/plugins/
           Copy-Item README.md build/package/
+          $ini = Get-Content config/L4D2CheckAndFix.ini
+          if ($ini -match '^\s*\w+\s*=\s*1\s*
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ github.ref == 'refs/heads/experimental/render-guards' && 'L4D2CheckAndFix-render-probes-x86' || 'L4D2CheckAndFix-v1.1.0-x86' }}
+          name: L4D2CheckAndFix-v1.2.0-dev-diagnostics-x86
           path: build/package/
           if-no-files-found: error
 
-  release_v1_1_0:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v1.1.0'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
+) { throw 'Nonzero default' }
+          foreach ($key in 'FlexVertexProbe','DecalVertexProbe','DisplacementShadowProbe') {
+            if (@($ini -match "^$key=0$").Count -ne 1) { throw "Invalid $key" }
+          }
+          $dll = Get-Content build/L4D2CheckAndFix.dll -AsByteStream -Raw
+          if ([BitConverter]::ToUInt16($dll,([BitConverter]::ToInt32($dll,60)+4)) -ne 332) { throw 'Expected x86 DLL' }
+          Push-Location build/package
+          Get-ChildItem -File -Recurse | ForEach-Object { (Get-FileHash $_.FullName).Hash + '  ' + (Resolve-Path $_.FullName -Relative) } | Set-Content ../SHA256SUMS -Encoding ascii
+          Move-Item ../SHA256SUMS .
+          Pop-Location
+      - uses: actions/upload-artifact@v4
         with:
-          name: L4D2CheckAndFix-v1.1.0-x86
-          path: package
-      - name: Package and publish verified build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          test -f package/bin/neko/plugins/L4D2CheckAndFix.dll
-          test -f package/bin/neko/plugins/L4D2CheckAndFix.ini
-          test -f package/README.md
-          if grep -Eq '^[[:space:]]*(Enabled|TransformGuard|HullGuard|ActiveFix|RenderFix|RenderAudit)[[:space:]]*=[[:space:]]*1' package/bin/neko/plugins/L4D2CheckAndFix.ini; then
-            echo "A release setting is unexpectedly enabled"
-            exit 1
-          fi
-          if gh release view v1.1.0 >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite"
-            exit 1
-          fi
-          (cd package && zip -q -r ../L4D2CheckAndFix-v1.1.0-x86.zip .)
-          sha256sum L4D2CheckAndFix-v1.1.0-x86.zip > L4D2CheckAndFix-v1.1.0-x86.zip.sha256
-          cat > release-notes.md <<'NOTES'
-          L4D2CheckAndFix v1.1.0, a modular L4N x86 stability repair and diagnostics plugin for local/offline Left 4 Dead 2.
+          name: L4D2CheckAndFix-v1.2.0-dev-diagnostics-x86
+          path: build/package/
+          if-no-files-found: error
 
-          - Three independent opt-in guards. Set Enabled=1 in the matching section and restart.
-          - StudioLODGuard skips invalid static prop LOD batches (studiorender.dll+0x66925).
-          - SurfaceDecalGuard skips null surface transitions (engine.dll+0x10216E).
-          - DisplacementDecalGuard starts a new terrain mesh before flushing (engine.dll+0xB63D7).
-          - These three guards have synthetic test coverage. In-game validation is pending. Skipped props or decals may be invisible.
-          - Bone-cache release crash protection.
-          - Targeted weapon transform and IVP hull-list guards.
-          - High-vertex decal stack-overflow and decal rendering repairs.
-          - Optional model-load diagnostics.
-          - All repairs, diagnostics and optional audits disabled by default. Select only the feature matching your recurring crash report; see the README for exact crash signatures and settings.
-
-          Extract the ZIP into the game root with L4N installed. Restart the game after configuration changes.
-
-          Validation: Windows x86 build and regression tests. Not a universal crash fix; long-term compatibility is not established.
-
-          VAC: To the maintainer's knowledge, no attributable VAC ban cases have been reported to date. This does not establish VAC safety. Not certified by Valve; no guarantee against detection or bans. Intended for local/offline use.
-          NOTES
-          gh release create v1.1.0 L4D2CheckAndFix-v1.1.0-x86.zip L4D2CheckAndFix-v1.1.0-x86.zip.sha256 --target "$GITHUB_SHA" --title "L4D2CheckAndFix v1.1.0" --notes-file release-notes.md --latest

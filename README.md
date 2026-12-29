@@ -4,7 +4,7 @@
 
 An L4N x86 plugin for Left 4 Dead 2 that provides targeted engine stability fixes and optional crash diagnostics in a single DLL. Its goal is to prevent specific known crashes while preserving normal game behavior wherever possible.
 
-**Version 1.1.0.** This release is intended for local/offline use. See [architecture](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/main/docs/architecture.md) and [Decal integration notes](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/main/docs/DECAL-V061-FRAMEWORK-INTEGRATION.md).
+**Version 1.2.0-dev.** This release is intended for local/offline use. See [architecture](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/main/docs/architecture.md) and [Decal integration notes](https://github.com/yeyunyyds/L4D2CheckAndFix/blob/main/docs/DECAL-V061-FRAMEWORK-INTEGRATION.md).
 
 ## VAC and online use / VAC 与联机使用声明
 
