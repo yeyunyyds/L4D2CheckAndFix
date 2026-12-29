@@ -8,6 +8,7 @@
 #include "studio_lod_guard.hpp"
 #include "../studio_log.hpp"
 #include <cstring>
+#include <cstdio>
 namespace caf_modules {
 namespace {
 using caf_core::Module;
@@ -19,6 +20,23 @@ Module lod{"StudioLODGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module surface{"SurfaceDecalGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module displacement{"DisplacementDecalGuard",static_cast<LONG>(caf_core::State::waiting)};
 Module decal{"Decal",static_cast<LONG>(caf_core::State::waiting)};
+INIT_ONCE probeOnce=INIT_ONCE_STATIC_INIT;
+BOOL CALLBACK probeProfiles(PINIT_ONCE,PVOID,PVOID*) {
+    constexpr const char* studioHash="a7efe8304d0e0bb5cfa87193d234670ea59ead1323d43a10da60b2fbd6f65d14";
+    constexpr const char* engineHash="d451800729322f25bfc65d58a408edb4f4243a8ea8c26fabccbba4bc7ecc1db3";
+    auto probe=[](const wchar_t* key,const char* name,const wchar_t* image,const char* hash){
+        if(!caf_core::setting(L"RenderGuardDiagnostics",key,false))return;
+        HMODULE h=GetModuleHandleW(image);
+        const char* status=!h?"missing":(caf_core::verifyDisk(h,hash)?"matched":"unverified");
+        char line[180]{};
+        sprintf_s(line,"guard=%s probe=requested profile=%s protection=inactive",name,status);
+        caf_core::log(line);
+    };
+    probe(L"FlexVertexProbe","FlexVertexGuard",L"studiorender.dll",studioHash);
+    probe(L"DecalVertexProbe","DecalVertexGuard",L"studiorender.dll",studioHash);
+    probe(L"DisplacementShadowProbe","DisplacementShadowGuard",L"engine.dll",engineHash);
+    return TRUE;
+}
 INIT_ONCE once=INIT_ONCE_STATIC_INIT;
 BOOL CALLBACK configure(PINIT_ONCE,PVOID,PVOID*) {
     caf_core::initialize();
@@ -107,6 +125,7 @@ void onGameLaunch() noexcept {
         execute(surface,[&](){return world_decal::install(engine,false);});
         execute(displacement,[&](){return world_decal::install(engine,true);});
     }
+    InitOnceExecuteOnce(&probeOnce,probeProfiles,nullptr,nullptr);
     caf_core::report(surface);
     caf_core::report(displacement);
     caf_decal::preflight();

@@ -1,3 +1,5 @@
+> **Render guard diagnostic branch** — Experimental profile checks only. No crash protection is installed by these three options. Set individual Probe keys under [RenderGuardDiagnostics] to 1 and fully restart. At launch, check the CAF log for profile=matched, unverified or missing. A match identifies the on-disk DLL only. No game memory is changed by these checks. Existing guards retain their own settings.
+
 # L4D2CheckAndFix
 
 An L4N x86 plugin for Left 4 Dead 2 that provides targeted engine stability fixes and optional crash diagnostics in a single DLL. Its goal is to prevent specific known crashes while preserving normal game behavior wherever possible.

@@ -1,6 +1,6 @@
 # Three independent render guards — offline staging only
 
-No live hooks or INI entries in this stage. All options default off.
+Experimental profile checks only. No crash protection is installed by these three options. Set individual Probe keys under [RenderGuardDiagnostics] to 1 and fully restart. At launch, check the CAF log for profile=matched, unverified or missing. A match identifies the on-disk DLL only. No game memory is changed by these checks. Existing guards retain their own settings.
 Run g++ -std=c++17 tests/render_guard_policy_test.cpp -o test && ./test from the root.
 
 | Candidate | Required before enabling in the plugin |
