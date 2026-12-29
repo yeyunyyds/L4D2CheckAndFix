@@ -1,0 +1,19 @@
+name: Render guard adapter tests
+on:
+  push:
+    branches: [experimental/render-guards]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x86 -host_arch=x64 || exit /b 1
+          for %%T in (render_guard_policy_test render_guard_adapter_test) do (
+            cl /nologo /std:c++17 /EHsc /W4 tests\%%T.cpp /Fe:%%T.exe || exit /b 1
+            %%T.exe || exit /b 1
+          )
