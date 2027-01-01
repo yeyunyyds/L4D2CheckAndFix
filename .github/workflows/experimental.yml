@@ -1,7 +1,7 @@
 name: Windows x86 build
 on:
   push:
-    branches: ['experimental/framework-v2', 'experimental/studio-lod-guard', 'main', 'release/caf-1.1.0']
+    branches: ['experimental/transform-fallback-phase1']
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,6 +56,10 @@ jobs:
           if not "%errorlevel%"=="0" exit /b 1
           build\studio_model_native.exe
           if not "%errorlevel%"=="0" exit /b 1
+          cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\weapon_fallback_native.cpp src\core\runtime.cpp /Fe:build\weapon_fallback_native.exe /link bcrypt.lib
+          if errorlevel 1 exit /b 1
+          build\weapon_fallback_native.exe
+          if errorlevel 1 exit /b 1
           rem StudioLOD preflight policy and native x86 vtable regression
           cl /nologo /std:c++17 /EHsc /O2 /W4 /MT /DNOMINMAX /DWIN32_LEAN_AND_MEAN /I src tests\world_decal_native.cpp src\core\runtime.cpp /Fe:build\world_decal_native.exe /link bcrypt.lib
           if errorlevel 1 exit /b 1
@@ -114,62 +118,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force build/package/bin/neko/plugins | Out-Null
           Copy-Item build/L4D2CheckAndFix.dll build/package/bin/neko/plugins/
-          Copy-Item config/L4D2CheckAndFix.ini build/package/bin/neko/plugins/
-          Copy-Item README.md build/package/
       - uses: actions/upload-artifact@v4
         with:
-          name: L4D2CheckAndFix-v1.1.0-x86
+          name: L4D2CheckAndFix-v1.1.0-transform-phase1-x86
           path: build/package/
           if-no-files-found: error
 
-  release_v1_1_0:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v1.1.0'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: L4D2CheckAndFix-v1.1.0-x86
-          path: package
-      - name: Package and publish verified build
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          test -f package/bin/neko/plugins/L4D2CheckAndFix.dll
-          test -f package/bin/neko/plugins/L4D2CheckAndFix.ini
-          test -f package/README.md
-          if grep -Eq '^[[:space:]]*(Enabled|TransformGuard|HullGuard|ActiveFix|RenderFix|RenderAudit)[[:space:]]*=[[:space:]]*1' package/bin/neko/plugins/L4D2CheckAndFix.ini; then
-            echo "A release setting is unexpectedly enabled"
-            exit 1
-          fi
-          if gh release view v1.1.0 >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite"
-            exit 1
-          fi
-          (cd package && zip -q -r ../L4D2CheckAndFix-v1.1.0-x86.zip .)
-          sha256sum L4D2CheckAndFix-v1.1.0-x86.zip > L4D2CheckAndFix-v1.1.0-x86.zip.sha256
-          cat > release-notes.md <<'NOTES'
-          L4D2CheckAndFix v1.1.0, a modular L4N x86 stability repair and diagnostics plugin for local/offline Left 4 Dead 2.
-
-          - Three independent opt-in guards. Set Enabled=1 in the matching section and restart.
-          - StudioLODGuard skips invalid static prop LOD batches (studiorender.dll+0x66925).
-          - SurfaceDecalGuard skips null surface transitions (engine.dll+0x10216E).
-          - DisplacementDecalGuard starts a new terrain mesh before flushing (engine.dll+0xB63D7).
-          - These three guards have synthetic test coverage. In-game validation is pending. Skipped props or decals may be invisible.
-          - Bone-cache release crash protection.
-          - Targeted weapon transform and IVP hull-list guards.
-          - High-vertex decal stack-overflow and decal rendering repairs.
-          - Optional model-load diagnostics.
-          - All repairs, diagnostics and optional audits disabled by default. Select only the feature matching your recurring crash report; see the README for exact crash signatures and settings.
-
-          Extract the ZIP into the game root with L4N installed. Restart the game after configuration changes.
-
-          Validation: Windows x86 build and regression tests. Not a universal crash fix; long-term compatibility is not established.
-
-          VAC: To the maintainer's knowledge, no attributable VAC ban cases have been reported to date. This does not establish VAC safety. Not certified by Valve; no guarantee against detection or bans. Intended for local/offline use.
-          NOTES
-          gh release create v1.1.0 L4D2CheckAndFix-v1.1.0-x86.zip L4D2CheckAndFix-v1.1.0-x86.zip.sha256 --target "$GITHUB_SHA" --title "L4D2CheckAndFix v1.1.0" --notes-file release-notes.md --latest
