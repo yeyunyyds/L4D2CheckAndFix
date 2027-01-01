@@ -11,7 +11,7 @@ namespace {
 Logger logger=nullptr;
 bool enable_a=false,enable_b=false,attempt_a=false,attempt_b=false,installed_a=false,installed_b=false;
 volatile LONG a_hits=0,b_hits=0,veh_hits=0;
-std::uintptr_t a1_resume=0,a2_resume=0,a3_resume=0,a_fallback=0,h_resume=0,h_exit=0,physics_base=0;
+std::uintptr_t a1_resume=0,a2_resume=0,a3_resume=0,a_velocity=0,a_cleanup=0,h_resume=0,h_exit=0,physics_base=0;
 constexpr char server_hash[]="6c543884961f87b8a86cebfc980eabc8501b63387397f1ee583d9e32cecc9950";
 constexpr char physics_hash[]="45aa54cd8907b62ba1e7798ed3b3a27575ba761b500968338dcdfbf3ee93327d";
 constexpr char server_body[]=
@@ -32,7 +32,9 @@ bool image(HMODULE module,bool server) noexcept {
     if(n->Signature!=IMAGE_NT_SIGNATURE || n->FileHeader.Machine!=IMAGE_FILE_MACHINE_I386 ||
        n->OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR32_MAGIC) return false;
     if(server) return n->FileHeader.TimeDateStamp==0x6afccca0u && n->OptionalHeader.SizeOfImage==0x982000u &&
-        match(b+0x247f08,server_body) && match(b+0x248011,"8bb62402000085f60f8413010000");
+        match(b+0x247f08,server_body) && match(b+0x248011,"8bb62402000085f60f8413010000") &&
+        match(b+0x248055,"0f57c08b8738010000") &&
+        match(b+0x248132,"8b8dc0feffff8b018b506cffd2e98d050000");
     return n->FileHeader.TimeDateStamp==0x6a440dc8u && n->OptionalHeader.SizeOfImage==0x1b5000u &&
         match(b+0x10eea0,physics_body);
 }
@@ -44,7 +46,7 @@ void __cdecl reportA(unsigned stage,const unsigned char* frame) noexcept {
     // Record raw float bits rather than converting a potentially invalid float.
     const auto* m=stage==1?frame-0xc0:frame-0x34;
     const auto* n=stage==1?frame-0x110:frame-0x1a0;
-    std::snprintf(s,sizeof(s),"[CAF weapon_hull] transform rejected stage=%u hit=%ld tid=%lu playerBone=%08X weaponBone=%08X matrix_ok=%u second_ok=%u matrix_pos_bits=%08X/%08X/%08X second_bits=%08X/%08X/%08X; keep current placement\n",
+    std::snprintf(s,sizeof(s),"[CAF weapon_hull] transform rejected stage=%u hit=%ld tid=%lu playerBone=%08X weaponBone=%08X matrix_ok=%u second_ok=%u matrix_pos_bits=%08X/%08X/%08X second_bits=%08X/%08X/%08X; fallback=skip_teleport_and_setposition\n",
         stage,hit,GetCurrentThreadId(),bits(frame-0x118),bits(frame-0x11c),
         matrix(m)?1u:0u,(stage==1?matrix(n):angles(n))?1u:0u,
         bits(m+12),bits(m+28),bits(m+44),
@@ -56,6 +58,19 @@ int __cdecl validateA(const unsigned char* frame,unsigned stage) noexcept {
         (matrix(frame-0x34)&&angles(frame-0x1a0));
     if(!good) reportA(stage,frame);
     return good?1:0;
+}
+// A2 skips MatrixAngles and A3 may reject its output. Never pass that
+// local to SetPosition. Replay only the native object lookup and null
+// branch. Both callers have already restored the native stack.
+__declspec(naked) void rejectedPlacement() {
+    __asm {
+        mov esi,[esi+224h]
+        test esi,esi
+        jz noPhysics
+        jmp dword ptr [a_velocity]
+    noPhysics:
+        jmp dword ptr [a_cleanup]
+    }
 }
 // Only these two frame-local 48-byte output matrices are initialized.
 // All registers and flags restored before replay of the displaced load.
@@ -105,7 +120,7 @@ __declspec(naked) void A2() {
     invalid:
         popad
         popfd
-        jmp dword ptr [a_fallback]
+        jmp rejectedPlacement
     }
 }
 // MatrixAngles has completed; the native 28 bytes of cdecl arguments
@@ -135,7 +150,7 @@ __declspec(naked) void A3() {
         popad
         popfd
         add esp,1ch
-        jmp dword ptr [a_fallback]
+        jmp rejectedPlacement
     }
 }
 // Read-only rare-path evidence. A readable slot is not proof of listener lifetime.
@@ -344,14 +359,14 @@ void install(HMODULE mod,bool server,DiskVerifier verify) {
     auto address=reinterpret_cast<std::uintptr_t>(mod);
     if(server) {
         a1_resume=address+0x247f0e;a2_resume=address+0x247f97;
-        a3_resume=address+0x247fdd;a_fallback=address+0x248011;
+        a3_resume=address+0x247fdd;a_velocity=address+0x248055;a_cleanup=address+0x248132;
         Patch patches[]={
             {0x247f08,0,6,{0x8b,0x95,0xe8,0xfe,0xff,0xff,0x8d,0x8d},A1},
             {0x247f90,1,6,{0xff,0x50,0x51,0x8b,0xce,0xff,0xd2,0x8d},A2},
             {0x247fd8,0,5,{0x83,0xc4,0x1c,0x6a,0x00,0x8d,0x85,0x60},A3}
         };
         installed_a=apply(base,patches,3);
-        log(installed_a?"[CAF weapon_hull] A installed at 247F08/247F91/247FD8\n":"[CAF weapon_hull] A patch rejected\n");
+        log(installed_a?"[CAF weapon_hull] A installed at 247F08/247F91/247FD8 fallback=phase1\n":"[CAF weapon_hull] A patch rejected\n");
     } else {
         physics_base=address;h_resume=address+0x10eed6;h_exit=address+0x10ef19;
         Patch patch{0x10eed0,0,6,{0x8b,0x4e,0x30,0xd9,0x45,0xfc,0x8b,0x56},Hull};
